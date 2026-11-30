@@ -331,6 +331,35 @@ export const MOVES: Record<string, MoveDef> = Object.fromEntries(
     m({ id: "stealthrock", name: "Stealth Rock", type: "Rock", kind: "hazard", hazard: "rocks", power: 0.9, cd: 12, range: 300, desc: "Hang sharp rocks where you aim. Anyone who goes there is cut by them, more if weak to Rock." }),
     // ---- grabs
     m({ id: "seismictoss", name: "Seismic Toss", type: "Fighting", kind: "grab", slam: true, power: 2.4, cd: 8, range: 250, desc: "Grab the foe in front of you, leap up with it and throw it into the ground." }),
+    // ---- signature moves of the legendary / mythical / paradox Pokémon ----
+    m({ id: "tailwind", name: "Tailwind", type: "Flying", kind: "buff", power: 1.3, cd: 10, boost: { spe: 1.5 }, dur: 12, desc: "A tailwind sharply raises your Speed for a while." }),
+    m({ id: "terablast", name: "Tera Blast", type: "Normal", kind: "proj", power: 1.7, cd: 2.4, speed: 520, desc: "A crystal blast of the Pokémon's own energy." }),
+    m({ id: "perishsong", name: "Perish Song", type: "Normal", kind: "nova", power: 1.7, cd: 8, range: 210, windup: 0.5, desc: "A haunting song that hurts everyone close." }),
+    m({ id: "crushgrip", name: "Crush Grip", type: "Normal", kind: "dash", power: 2.3, cd: 5, range: 200, desc: "Crush the foe in a mighty grip." }),
+    m({ id: "lunardance", name: "Lunar Dance", type: "Psychic", kind: "heal", power: 0.5, cd: 14, desc: "A moonlit dance that restores a lot of HP." }),
+    m({ id: "tailglow", name: "Tail Glow", type: "Bug", kind: "buff", power: 1.4, cd: 10, boost: { spa: 1.7 }, dur: 12, desc: "Sharply raises your Sp. Atk for a while." }),
+    m({ id: "steameruption", name: "Steam Eruption", type: "Water", kind: "lob", power: 2.0, cd: 5.2, range: 330, windup: 0.5, status: { kind: "brn", chance: 0.3 }, fx: "surf", desc: "Boiling steam erupts on the target and may burn." }),
+    m({ id: "hydrosteam", name: "Hydro Steam", type: "Water", kind: "proj", power: 1.5, cd: 2.2, speed: 520, status: { kind: "brn", chance: 0.15 }, desc: "Scalding steam shot at the foe." }),
+    m({ id: "multiattack", name: "Multi-Attack", type: "Normal", kind: "dash", power: 1.7, cd: 3, range: 230, desc: "A memory-powered strike." }),
+    m({ id: "crushclaw", name: "Crush Claw", type: "Normal", kind: "dash", power: 1.3, cd: 2.4, range: 220, desc: "Tear in with razor claws." }),
+    m({ id: "armthrust", name: "Arm Thrust", type: "Fighting", kind: "dash", power: 1.1, cd: 1.8, range: 200, desc: "A rapid flurry of straight thrusts." }),
+    m({ id: "triplekick", name: "Triple Kick", type: "Fighting", kind: "dash", power: 1.4, cd: 2.4, range: 230, desc: "Three quick kicks in a row." }),
+    m({ id: "smartstrike", name: "Smart Strike", type: "Steel", kind: "dash", power: 1.4, cd: 2.4, range: 230, desc: "A sharp, never-missing stab." }),
+    m({ id: "mindblown", name: "Mind Blown", type: "Fire", kind: "nova", power: 2.3, cd: 6, range: 175, windup: 0.3, fx: "fireblast", desc: "The head bursts in a fiery blast all around." }),
+    m({ id: "dragonenergy", name: "Dragon Energy", type: "Dragon", kind: "bolt", power: 2.8, cd: 7, range: 520, windup: 0.6, pierce: true, desc: "A blast of draconic power." }),
+    m({ id: "ruination", name: "Ruination", type: "Dark", kind: "lob", power: 2.1, cd: 5.5, range: 340, windup: 0.5, desc: "A calamity of ruin falls on the target." }),
+    m({ id: "icespinner", name: "Ice Spinner", type: "Ice", kind: "dash", power: 1.3, cd: 2.4, range: 220, desc: "Spin through on a coat of ice." }),
+    m({ id: "throatchop", name: "Throat Chop", type: "Dark", kind: "dash", power: 1.3, cd: 2.4, range: 210, desc: "A chop that leaves the foe reeling." }),
+    m({ id: "collisioncourse", name: "Collision Course", type: "Fighting", kind: "dash", power: 2.0, cd: 4.4, range: 270, desc: "Crash into the foe like an ancient meteor." }),
+    m({ id: "electrodrift", name: "Electro Drift", type: "Electric", kind: "dash", power: 2.0, cd: 4.4, range: 270, status: { kind: "par", chance: 0.2 }, desc: "Drift in at the speed of the future." }),
+    m({ id: "beatup", name: "Beat Up", type: "Dark", kind: "spread", power: 0.6, cd: 3, n: 4, speed: 480, desc: "Allies beat the foe up from all sides." }),
+    m({ id: "flipturn", name: "Flip Turn", type: "Water", kind: "dash", power: 1.1, cd: 2, range: 230, desc: "Strike, then flip away." }),
+    m({ id: "burningbulwark", name: "Burning Bulwark", type: "Fire", kind: "guard", power: 0, cd: 7, desc: "Block almost everything behind a wall of flame." }),
+    m({ id: "thunderclap", name: "Thunderclap", type: "Electric", kind: "dash", power: 1.1, cd: 1.8, range: 270, desc: "A lightning-fast strike." }),
+    m({ id: "tachyoncutter", name: "Tachyon Cutter", type: "Steel", kind: "spread", power: 0.9, cd: 2.4, n: 2, speed: 640, desc: "Two blades of light that never miss." }),
+    m({ id: "expandingforce", name: "Expanding Force", type: "Psychic", kind: "nova", power: 1.6, cd: 4.4, range: 165, windup: 0.3, desc: "Psychic power swells outward." }),
+    m({ id: "mightycleave", name: "Mighty Cleave", type: "Rock", kind: "dash", power: 1.8, cd: 3.4, range: 230, desc: "A crown-shaped slash that cuts straight through." }),
+    m({ id: "malignantchain", name: "Malignant Chain", type: "Poison", kind: "homing", power: 1.3, cd: 2.6, speed: 400, status: { kind: "psn", chance: 0.4 }, desc: "Toxic chains that seek out a foe and poison it." }),
     m({ id: "fleurcannon", name: "Fleur Cannon", type: "Fairy", kind: "bolt", power: 2.8, cd: 7, range: 520, windup: 0.65, pierce: true, desc: "A beam of fairy light." }),
     m({ id: "lightofruin", name: "Light of Ruin", type: "Fairy", kind: "lob", power: 2.5, cd: 6.5, range: 340, windup: 0.7, desc: "A giant light." }),
     m({ id: "mistyexplosion", name: "Misty Explosion", type: "Fairy", kind: "nova", power: 2.3, cd: 6.5, range: 180, windup: 0.45, desc: "A big misty blast." }),
@@ -1083,7 +1112,7 @@ export const Z_SIGNATURE: Record<string, { name: string; bn: string; type: strin
  * first. Anything not in the table (a new Pokémon) gets its types' moves, the Normal moves and a little coverage.
  */
 /** Signature moves: only the Pokémon that have them in their default four can use them. */
-const SIGNATURE = new Set(["destinybond", "healingwish", "wish", "metronome", "weatherball", "leechseed", "trickroom", "wideguard", "whirlwind", "vcreate", "sunnyday", "transform", "fakeout", "taunt", "courtchange", "archaicbeam", "trick", "rockpolish", "tailwhip", "sandattack", "dragondarts", "blueflare", "freezeshock", "iceburn", "sunsteelstrike", "behemothbash", "dynamaxcannon", "thousandarrows", "thousandwaves", "landswrath", "naturesmadness", "bleakwindstorm", "wildboltstorm", "sandsearstorm", "springtidestorm", "seedflare", "hyperspacefury", "hyperspacehole", "relicsong", "secretsword", "technoblast", "glaciallance", "ivycudgel", "terastarstorm", "freezingglare", "thunderouskick", "fierywrath", "junglehealing", "darkestlariat", "spiritshackle", "sparklingaria", "psychicfangs", "overdrive", "pyroball", "grassyglide", "snipeshot", "wickedblow", "surgingstrikes", "spiritbreak", "makeitrain", "axekick", "fierydance", "mistball", "lusterpurge", "shiftgear", "glaiverush", "icehammer", "firstimpression", "liquidation", "leechlife", "clangoroussoul", "drumbeating", "lavaplume", "icywind", "hornleech", "spikyshield", "mysticalfire", "grassknot", "flyingpress", "acrobatics", "bodypress", "highjumpkick", "voltswitch", "dreameater", "powerwhip", "hammerarm", "rapidspin", "skullbash", "bonerush", "icefang", "payback", "heavyslam", "return", "poweruppunch", "lowkick", "bite", "flamecharge", "morningsun", "softboiled", "bellydrum", "roaroftime", "spacialrend", "aeroblast", "sacredfire", "blastburn", "eternabeam", "judgment", "prismaticlaser", "moongeistbeam", "coreenforcer", "behemothblade", "fleurcannon", "lightofruin", "precipiceblades", "originpulse", "waterspout", "eruption", "psychoboost", "photongeyser", "doomdesire", "zapcannon", "boltstrike", "fusionflare", "fusionbolt", "astralbarrage", "futuresight", "diamondstorm", "oblivionwing", "darkvoid", "hydrocannon", "dragonascent", "steelbeam", "mistyexplosion", "frenzyplant", "headsmash", "gigaimpact", "plasmafists", "clangingscales", "shadowforce"]);
+const SIGNATURE = new Set(["tailwind","terablast","perishsong","crushgrip","lunardance","tailglow","steameruption","hydrosteam","multiattack","crushclaw","armthrust","triplekick","smartstrike","mindblown","dragonenergy","ruination","icespinner","throatchop","collisioncourse","electrodrift","beatup","flipturn","burningbulwark","thunderclap","tachyoncutter","expandingforce","mightycleave","malignantchain","destinybond", "healingwish", "wish", "metronome", "weatherball", "leechseed", "trickroom", "wideguard", "whirlwind", "vcreate", "sunnyday", "transform", "fakeout", "taunt", "courtchange", "archaicbeam", "trick", "rockpolish", "tailwhip", "sandattack", "dragondarts", "blueflare", "freezeshock", "iceburn", "sunsteelstrike", "behemothbash", "dynamaxcannon", "thousandarrows", "thousandwaves", "landswrath", "naturesmadness", "bleakwindstorm", "wildboltstorm", "sandsearstorm", "springtidestorm", "seedflare", "hyperspacefury", "hyperspacehole", "relicsong", "secretsword", "technoblast", "glaciallance", "ivycudgel", "terastarstorm", "freezingglare", "thunderouskick", "fierywrath", "junglehealing", "darkestlariat", "spiritshackle", "sparklingaria", "psychicfangs", "overdrive", "pyroball", "grassyglide", "snipeshot", "wickedblow", "surgingstrikes", "spiritbreak", "makeitrain", "axekick", "fierydance", "mistball", "lusterpurge", "shiftgear", "glaiverush", "icehammer", "firstimpression", "liquidation", "leechlife", "clangoroussoul", "drumbeating", "lavaplume", "icywind", "hornleech", "spikyshield", "mysticalfire", "grassknot", "flyingpress", "acrobatics", "bodypress", "highjumpkick", "voltswitch", "dreameater", "powerwhip", "hammerarm", "rapidspin", "skullbash", "bonerush", "icefang", "payback", "heavyslam", "return", "poweruppunch", "lowkick", "bite", "flamecharge", "morningsun", "softboiled", "bellydrum", "roaroftime", "spacialrend", "aeroblast", "sacredfire", "blastburn", "eternabeam", "judgment", "prismaticlaser", "moongeistbeam", "coreenforcer", "behemothblade", "fleurcannon", "lightofruin", "precipiceblades", "originpulse", "waterspout", "eruption", "psychoboost", "photongeyser", "doomdesire", "zapcannon", "boltstrike", "fusionflare", "fusionbolt", "astralbarrage", "futuresight", "diamondstorm", "oblivionwing", "darkvoid", "hydrocannon", "dragonascent", "steelbeam", "mistyexplosion", "frenzyplant", "headsmash", "gigaimpact", "plasmafists", "clangingscales", "shadowforce"]);
 
 /** Who can set which field hazard (on top of every Ground, Poison and Rock Pokémon, which get their own type's moves anyway). */
 const HAZARD_LEARN: [string, string[]][] = [
@@ -1092,6 +1121,37 @@ const HAZARD_LEARN: [string, string[]][] = [
   ["stealthrock", ["tyranitar", "onix", "steelix", "aerodactyl", "metagross", "garchomp", "excadrill", "glimmora"]],
 ];
 
+/** Signature moves the generated learnsets lack: the species that really know them. */
+const EXTRA_LEARN: Record<string, string[]> = {
+  tornadus: ["tailwind"], terapagos: ["terablast"], celebi: ["perishsong"], regigigas: ["crushgrip"], cresselia: ["lunardance"],
+  manaphy: ["tailglow"], xurkitree: ["tailglow"], volcanion: ["steameruption", "hydrosteam"], walkingwake: ["hydrosteam", "flipturn"],
+  silvally: ["multiattack", "crushclaw"], typenull: ["multiattack", "crushclaw"], buzzwole: ["armthrust"], pheromosa: ["triplekick"],
+  kartana: ["smartstrike"], blacephalon: ["mindblown"], regidrago: ["dragonenergy"], wochien: ["ruination", "throatchop"], tinglu: ["ruination", "throatchop"],
+  chiyu: ["ruination"], chienpao: ["icespinner", "throatchop"], koraidon: ["collisioncourse"], miraidon: ["electrodrift"], fezandipiti: ["beatup"],
+  gougingfire: ["burningbulwark"], ragingbolt: ["thunderclap"], ironcrown: ["tachyoncutter", "expandingforce"], ironboulder: ["mightycleave"], pecharunt: ["malignantchain"],
+};
+
+/**
+ * Rare and signature moves (only a handful of Pokémon learn each, per the Showdown data). The "same type" shortcut never hands these out:
+ * only the species that really learn them (their learnset or default four) can pick them, e.g. Water Shuriken stays with Greninja.
+ */
+const EXCLUSIVE = new Set([
+  "spore", "darkvoid", "bulletpunch", "psystrike", "blazekick", "watershuriken", "meteormash", "kingsshield", "eruption", "sacredfire", "blastburn",
+  "fusionflare", "originpulse", "waterspout", "hydrocannon", "frenzyplant", "volttackle", "fusionbolt", "plasmafists", "boltstrike", "glaciate",
+  "sacredsword", "skyuppercut", "forcepalm", "machpunch", "precipiceblades", "shoreup", "dragonascent", "aeroblast", "oblivionwing", "photongeyser",
+  "prismaticlaser", "esperwing", "psychoboost", "diamondstorm", "accelerock", "spectralthief", "shadowforce", "astralbarrage", "moongeistbeam",
+  "spacialrend", "roaroftime", "coreenforcer", "clangingscales", "eternabeam", "nightdaze", "doomdesire", "behemothblade", "crushgrip", "lunardance",
+  "tailglow", "steameruption", "hydrosteam", "multiattack", "armthrust", "triplekick", "mindblown", "dragonenergy", "ruination", "collisioncourse",
+  "electrodrift", "burningbulwark", "thunderclap", "tachyoncutter", "mightycleave", "malignantchain", "fleurcannon", "lightofruin", "geomancy",
+  "judgment", "boomburst", "dragondarts", "blueflare", "freezeshock", "iceburn", "sunsteelstrike", "behemothbash", "dynamaxcannon", "thousandarrows",
+  "thousandwaves", "landswrath", "naturesmadness", "bleakwindstorm", "wildboltstorm", "sandsearstorm", "springtidestorm", "seedflare",
+  "hyperspacefury", "hyperspacehole", "relicsong", "secretsword", "technoblast", "glaciallance", "ivycudgel", "terastarstorm", "freezingglare",
+  "thunderouskick", "fierywrath", "junglehealing", "spiritshackle", "sparklingaria", "overdrive", "pyroball", "snipeshot", "wickedblow",
+  "surgingstrikes", "spiritbreak", "makeitrain", "axekick", "fierydance", "mistball", "lusterpurge", "shiftgear", "glaiverush", "icehammer",
+  "firstimpression", "clangoroussoul", "drumbeating", "hornleech", "spikyshield", "flyingpress", "highjumpkick", "bonerush", "softboiled", "vcreate",
+  "transform", "courtchange"
+]);
+
 export function movePool(id: string): string[] {
   const sp = ROSTER.find((s) => s.id === id);
   if (!sp) return [];
@@ -1099,7 +1159,7 @@ export function movePool(id: string): string[] {
   let list: string[];
   if (known) {
     const set = new Set([...sp.moves, ...known].filter((m) => MOVES[m]));
-    for (const k of Object.keys(MOVES)) if (sp.types.includes(MOVES[k]!.type) && !SIGNATURE.has(k)) set.add(k);
+    for (const k of Object.keys(MOVES)) if (sp.types.includes(MOVES[k]!.type) && !SIGNATURE.has(k) && !EXCLUSIVE.has(k)) set.add(k);
     // the newer stat moves, hazards and Seismic Toss reach the Pokémon they suit (by role, type and size)
     const has = (...t: string[]) => sp.types.some((x) => t.includes(x));
     const extra: string[] = [];
@@ -1113,10 +1173,11 @@ export function movePool(id: string): string[] {
   }
   else {
     const set = new Set<string>(sp.moves);
-    for (const k of Object.keys(MOVES)) if ((sp.types.includes(MOVES[k]!.type) || (MOVES[k]!.type === "Normal" && !MOVES[k]!.spec)) && !SIGNATURE.has(k)) set.add(k);
+    for (const k of Object.keys(MOVES)) if ((sp.types.includes(MOVES[k]!.type) || (MOVES[k]!.type === "Normal" && !MOVES[k]!.spec)) && !SIGNATURE.has(k) && !EXCLUSIVE.has(k)) set.add(k);
     for (const k of ["shadowball", "icebeam", "thunderbolt", "flashcannon", "earthquake", "stoneedge", "psychic", "surf", "flamethrower"]) if (MOVES[k]) set.add(k);
     list = [...set];
   }
+  for (const k of EXTRA_LEARN[id] ?? []) if (MOVES[k] && !list.includes(k)) list.push(k);
   for (const [mid, who] of HAZARD_LEARN) if (who.includes(id) && MOVES[mid] && !list.includes(mid)) list.push(mid);
   const rank = (m: string) => (sp.types.includes(MOVES[m]!.type) ? 0 : MOVES[m]!.type === "Normal" ? 2 : 1);
   return list.map((m, i) => [m, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);

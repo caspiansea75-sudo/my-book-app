@@ -14,7 +14,7 @@ const hs = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; 
 const sm = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a || 1))); return k * k * (3 - 2 * k); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
-export type SigStyle = "hurricane" | "waterspout" | "magmastorm" | "blizzard" | "diamondstorm" | "surf" | "heatwave" | "sludgewave" | "leafstorm" | "sandstorm";
+export type SigStyle = `aoe:${string}` | "hurricane" | "waterspout" | "magmastorm" | "blizzard" | "diamondstorm" | "surf" | "heatwave" | "sludgewave" | "leafstorm" | "sandstorm";
 
 /** Moves that get a signature look, by move id. */
 export const SIG_MOVES: Record<string, SigStyle> = {
@@ -24,17 +24,19 @@ export const SIG_MOVES: Record<string, SigStyle> = {
   leafstorm: "leafstorm", whirlpool: "waterspout", firespin: "magmastorm", whirlpoolprison: "waterspout", sandtomb: "sandstorm", hurricanegale: "hurricane",
 };
 
-export const isTall = (st: SigStyle) => st === "hurricane" || st === "waterspout" || st === "magmastorm" || st === "leafstorm" || st === "sandstorm";
+for (const id of Object.keys(AOE)) SIG_MOVES[id] ??= aoeStyle(id) as SigStyle;
+
+export const isTall = (st: SigStyle) => !isAoe(st) && (st === "hurricane" || st === "waterspout" || st === "magmastorm" || st === "leafstorm" || st === "sandstorm");
 
 export type Sig = { style: SigStyle; x: number; y: number; r: number; t: number; life: number; seed: number; mk?: number };
 
 export function newSig(style: SigStyle, x: number, y: number, r: number, life?: number): Sig {
-  const base: Record<SigStyle, number> = { hurricane: 1.9, waterspout: 1.9, magmastorm: 4, blizzard: 2.6, diamondstorm: 1.5, surf: 1.15, heatwave: 1.1, sludgewave: 1.15, leafstorm: 2.2, sandstorm: 2.2 };
-  return { style, x, y, r, t: 0, life: life ?? base[style], seed: Math.random() * 1000 };
+  const base: Record<string, number> = { hurricane: 1.9, waterspout: 1.9, magmastorm: 4, blizzard: 2.6, diamondstorm: 1.5, surf: 1.15, heatwave: 1.1, sludgewave: 1.15, leafstorm: 2.2, sandstorm: 2.2 };
+  return { style, x, y, r, t: 0, life: life ?? (isAoe(style) ? aoeLife(style) : base[style]!), seed: Math.random() * 1000 };
 }
 
 type Pal = { dk: string; md: string; lt: string; core: string };
-const PAL: Record<SigStyle, Pal> = {
+const PAL: Record<string, Pal> = {
   hurricane: { dk: "#4b5870", md: "#9fb0c8", lt: "#dfe9f6", core: "#ffffff" },
   waterspout: { dk: "#124a98", md: "#2f86e0", lt: "#9fdcff", core: "#ffffff" },
   magmastorm: { dk: "#5a1004", md: "#ff5a1a", lt: "#ffb02e", core: "#fff3b0" },
@@ -51,9 +53,11 @@ const PAL: Record<SigStyle, Pal> = {
 
 type G = CanvasRenderingContext2D;
 import { iceFlat, iceItems } from "./arena-ice";
+import { AOE, aoeFlat, aoeItems, aoeLife, aoeStyle, isAoe } from "./arena-aoefx";
 import { isVortex, vortexFlat, vortexItems } from "./arena-vortex";
 
 export function sigFlat(g: G, s: Sig) {
+  if (isAoe(s.style)) { aoeFlat(g, s); return; }
   if (isVortex(s.style)) { vortexFlat(g, s); return; }
   if (s.style === "blizzard") { iceFlat(g, s); return; }
   const u = Math.min(1, s.t / s.life);
@@ -131,6 +135,7 @@ export function sigFlat(g: G, s: Sig) {
 
 /** Called once a frame; `push(x, y, depth, draw)` hands out one upright piece standing at the world point (x, y). */
 export function sigItems(s: Sig, push: (x: number, y: number, dy: number, draw: (g: G) => void) => void) {
+  if (isAoe(s.style)) { aoeItems(s, push); return; }
   if (isVortex(s.style)) { vortexItems(s, push); return; }
   if (s.style === "blizzard") { iceItems(s, push); return; }
   if (isTall(s.style)) {

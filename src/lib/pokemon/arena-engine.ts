@@ -408,7 +408,8 @@ function boom(S: State, x: number, y: number, r: number, type: string, fx?: stri
       }
     }
   }
-  if (r >= 70 && (type === "Ground" || type === "Rock")) raisePillars(S, x, y, r);
+  // big earth and rock blasts used to push up stone pillars here (raisePillars); switched off, the debris of the blast is drawn instead
+  void raisePillars;
   if (type === "Ice" && S.pools.length) freezeWater(S, x, y, Math.max(46, r * 0.9));
   else if (type === "Fire" && S.frozen.length) meltIce(S, x, y, r);
 }
