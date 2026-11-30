@@ -20,10 +20,28 @@ function glow(g: CanvasRenderingContext2D, x: number, y: number, r: number, inne
 
 export function drawFall(g: CanvasRenderingContext2D, id: string, z: Z, prog: number, t: number, c: string) {
   const R = Math.max(14, z.r * 0.2);
-  const H = 320;
-  const oy = z.y - (1 - prog) * H - 24;
+  // it really comes from high up: it starts far above the screen and speeds up as it drops (gravity), its shadow on the floor grows
+  // and darkens as it nears, and a streak of speed trails behind it
+  const H = 820;
+  const fall = Math.pow(prog, 1.5);
+  const oy = z.y - (1 - fall) * H - 24;
   const x = z.x;
   g.save();
+  {
+    const sr = Math.max(10, z.r * 0.55) * (0.3 + 0.7 * prog);
+    g.globalAlpha = 0.12 + 0.4 * prog;
+    g.fillStyle = "#000";
+    g.beginPath(); g.ellipse(x, z.y, sr, sr * 0.5, 0, 0, TAU); g.fill();
+    const L = Math.min(300, 40 + 420 * fall);
+    const sg = g.createLinearGradient(x, oy - L, x, oy);
+    sg.addColorStop(0, "rgba(255,255,255,0)"); sg.addColorStop(1, c);
+    g.globalAlpha = 0.5 * Math.min(1, prog * 2.5);
+    g.globalCompositeOperation = "lighter";
+    g.fillStyle = sg;
+    const w = Math.max(6, R * 0.8);
+    g.beginPath(); g.moveTo(x - w, oy); g.lineTo(x + w, oy); g.lineTo(x, oy - L); g.closePath(); g.fill();
+    g.globalAlpha = 1;
+  }
   g.globalCompositeOperation = "lighter";
   switch (id) {
     case "sludgebomb": case "gunkshot": {
