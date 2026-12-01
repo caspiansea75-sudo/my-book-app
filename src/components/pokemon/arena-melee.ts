@@ -80,7 +80,7 @@ const LIFE: Record<Style, number> = { claws: 0.55, blade: 0.5, xslash: 0.45, win
 /** Moves drawn by the renderer itself. */
 export const MELEE_OWN = new Set(["shadowclaw", "drainpunch", "nuzzle", "thunderpunch", "strength"]);
 
-type Fx = { fid: number; id: string; type: string; ang: number; t0: number; style: Style; c1: string; c2: string; flav: string; shook: boolean; hit: boolean; seed: number };
+type Fx = { fid: number; id: string; type: string; ang: number; t0: number; style: Style; c1: string; c2: string; flav: string; shook: boolean; hit: boolean; seed: number; ht?: number };
 type Emit = (p: Record<string, unknown>) => void;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -90,6 +90,97 @@ const smooth = (a: number, b: number, x: number) => {
 };
 const easeOut = (k: number) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
 const PI2 = Math.PI * 2;
+
+/* ------------------------------------------------------------------ the fancy layer: shared by every melee move */
+
+const LUNGES = new Set<Style>(["ram", "speed", "fist", "jaws", "lance", "bird", "drill", "claws", "stomp"]);
+
+/** A tapered ribbon of the move's colours streaming behind the attacker for the length of the lunge, with fine streaks beside it. */
+function ribbon(g: CanvasRenderingContext2D, e: Fx, cx: number, cy: number, r: number, p: number) {
+  const live = Math.sin(clamp(p / 0.7, 0, 1) * Math.PI);
+  if (live <= 0.02) return;
+  const L = r * (3.8 + 4 * live), W = r * 0.95 * live;
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(e.ang);
+  const grad = g.createLinearGradient(0, 0, -L, 0);
+  grad.addColorStop(0, e.c1);
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  for (const [k, col, al] of [[1, grad, 0.6], [0.55, e.c2, 0.65], [0.24, "#ffffff", 0.9]] as [number, string | CanvasGradient, number][]) {
+    g.globalAlpha = al * live;
+    g.fillStyle = col;
+    g.beginPath();
+    g.moveTo(r * 0.3, 0);
+    g.quadraticCurveTo(-L * 0.35, -W * k * 1.3, -L, Math.sin(p * 18 + e.seed) * W * 0.25);
+    g.quadraticCurveTo(-L * 0.35, W * k * 1.3, r * 0.3, 0);
+    g.fill();
+  }
+  g.strokeStyle = e.c2;
+  g.lineWidth = 1.6;
+  for (let i = 0; i < 4; i++) {
+    const oy = (i - 1.5) * r * 0.42, l = L * (0.5 + 0.5 * ((i * 37 + e.seed * 9) % 10) / 10);
+    g.globalAlpha = 0.55 * live;
+    g.beginPath(); g.moveTo(-r * 0.2, oy); g.lineTo(-l, oy * 1.4); g.stroke();
+  }
+  g.restore();
+}
+
+/** Motes drawn into the attacker just before the strike: the wind-up. */
+function charge(g: CanvasRenderingContext2D, e: Fx, cx: number, cy: number, r: number, p: number) {
+  if (p > 0.16) return;
+  const k = p / 0.16;
+  g.save();
+  g.translate(cx, cy);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * PI2 + e.seed, d = r * (2.6 - 1.9 * k) * (0.7 + 0.3 * ((i * 7) % 5) / 5);
+    g.globalAlpha = 0.25 + 0.75 * k;
+    g.fillStyle = i % 2 ? e.c2 : "#ffffff";
+    g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d * 0.8, 2.2 + k * 1.6, 0, PI2); g.fill();
+  }
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.7);
+  gr.addColorStop(0, "#ffffff"); gr.addColorStop(0.4, e.c1); gr.addColorStop(1, "rgba(0,0,0,0)");
+  g.globalAlpha = 0.5 * k; g.fillStyle = gr; g.beginPath(); g.arc(0, 0, r * 1.7, 0, PI2); g.fill();
+  g.restore();
+}
+
+/**
+ * The finishing flourish at the point of contact: a white flash frame, long tapered impact lines flying out, a diagonal lens-flare cross,
+ * and two shock rings of different colours one after the other. k runs 0..1 over about 0.4 seconds.
+ */
+function finisher(g: CanvasRenderingContext2D, e: Fx, x: number, y: number, s: number, k: number, big: boolean) {
+  if (k >= 1) return;
+  const a = 1 - k, n = big ? 14 : 10;
+  g.save();
+  g.translate(x, y);
+  if (k < 0.16) { g.globalAlpha = (1 - k / 0.16) * 0.9; g.fillStyle = "#fff"; g.beginPath(); g.arc(0, 0, s * (0.5 + k * 3), 0, PI2); g.fill(); }
+  for (let i = 0; i < n; i++) {
+    const an = (i / n) * PI2 + e.seed + (i % 2) * 0.12, r0 = s * (0.25 + 0.7 * k), r1 = r0 + s * (big ? 1.5 : 1.1) * (1 - k * 0.5) * (0.6 + 0.4 * ((i * 13) % 7) / 7);
+    g.globalAlpha = a * 0.9;
+    g.fillStyle = i % 3 ? e.c2 : "#ffffff";
+    g.beginPath();
+    g.moveTo(Math.cos(an - 0.09) * r0, Math.sin(an - 0.09) * r0);
+    g.lineTo(Math.cos(an) * r1, Math.sin(an) * r1);
+    g.lineTo(Math.cos(an + 0.09) * r0, Math.sin(an + 0.09) * r0);
+    g.closePath(); g.fill();
+  }
+  g.globalAlpha = a * 0.85;
+  g.fillStyle = "#fff";
+  for (let q = 0; q < 2; q++) {
+    g.save(); g.rotate(Math.PI / 4 + q * Math.PI / 2 + e.seed * 0.1);
+    const L = s * (big ? 1.7 : 1.3) * (0.4 + 0.6 * Math.sin(Math.min(1, k * 2.2) * Math.PI * 0.5));
+    g.beginPath(); g.moveTo(-L, 0); g.lineTo(0, -s * 0.12); g.lineTo(L, 0); g.lineTo(0, s * 0.12); g.closePath(); g.fill();
+    g.restore();
+  }
+  for (let q = 0; q < 2; q++) {
+    const kk = clamp((k - q * 0.18) / 0.8, 0, 1);
+    if (kk <= 0 || kk >= 1) continue;
+    g.globalAlpha = (1 - kk) * 0.9;
+    g.strokeStyle = q ? e.c1 : e.c2;
+    g.lineWidth = 6 * (1 - kk) + 1.5;
+    g.beginPath(); g.ellipse(0, 0, s * (0.4 + kk * 1.7), s * (0.4 + kk * 1.7) * 0.72, 0, 0, PI2); g.stroke();
+  }
+  g.restore();
+}
 
 export class MeleeFx {
   private list: Fx[] = [];
@@ -125,6 +216,8 @@ export class MeleeFx {
       g.lineJoin = "round";
       const cx = f.x, cy = f.y - f.r * 0.3;
       const tipx = cx + Math.cos(e.ang) * f.r * 1.8, tipy = cy + Math.sin(e.ang) * f.r * 1.8;
+      if (e.style !== "flux" && e.style !== "wing") charge(g, e, cx, cy, f.r, p);
+      if (LUNGES.has(e.style)) ribbon(g, e, cx, cy, f.r, p);
       switch (e.style) {
         case "claws": claws(g, e, tipx, tipy, s, p, emit); break;
         case "blade": swing(g, e, cx, cy, f.r * 2.4, -1.35, 1.35, p, 15, emit, 0.5); break;
@@ -145,11 +238,13 @@ export class MeleeFx {
         case "bird": bird(g, e, cx, cy, s, p, emit); break;
         case "spin": spin(g, e, cx, cy, f.r, p, t, emit); break;
       }
+      if (e.ht !== undefined && e.style !== "flux" && e.style !== "wing") finisher(g, e, tipx, tipy, s, (t - e.ht) / 0.42, e.style === "stomp" || e.style === "hammer" || e.style === "ram" || e.style === "bird" || e.flav === "power" || e.flav === "star");
       g.restore();
       // the moment of contact throws a big burst of particles; a trail of sparks follows the whole move
       const at = HIT_AT[e.style];
       if (!e.hit && p >= at) {
         e.hit = true;
+        e.ht = t;
         const big = e.style === "stomp" || e.style === "hammer" || e.style === "ram" || e.style === "bird" || e.flav === "power" || e.flav === "star";
         contact(e, tipx, tipy, s, big, emit);
         if (e.style === "flux") fluxBurst(emit, tipx, tipy, e.ang, s);

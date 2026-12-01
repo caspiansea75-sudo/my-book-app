@@ -78,6 +78,42 @@ firepunch|fl c 6 200 8 .35 1|fl r 10 190 8 .55 1,st r 6 170 5 .4 3,gr o 1 90 5 .
 woodhammer|lf c 6 160 4 .6 2|pl r 10 260 4 .6 1 700,lf r 8 150 4 .8 2 80,gr o 1 100 6 .4 2|lf b 1 70 4 .6 2 40|
 plasmafists|bo c 4 40 0 .15 3|bo r 8 70 0 .2 3,gl r 1 120 18 .3 2,gr o 1 100 5 .3 3|bo r 1 40 0 .12 3,sp b 1 200 2 .25 3|
 icepunch|fk c 8 170 4 .5 2|sh r 10 250 4 .6 2 700,fk r 8 100 4 .8 4,gr o 1 90 5 .4 2|fk b 1 70 4 .5 2|
+crushgrip|pl i 6 120 4 .4 1,gr o 1 100 5 .3 1|gr o 1 120 6 .4 1,gr o 1 190 6 .55 1,sh r 8 200 4 .5 1 600,pf o 6 90 10 .6 4|pf b 1 70 8 .4 4|S
+multiattack|st o 6 100 4 .4 3,gr o 1 100 5 .4 2|st r 10 220 4 .5 3,ar o 4 60 8 .4 2,gr o 1 140 6 .45 3|st b 1 120 4 .3 3|
+crushclaw|sk f 6 260 10 .3 3|sk f 8 230 14 .3 4,sh r 6 180 3 .4 1 600,gr o 1 90 5 .3 1|sk b 1 200 8 .2 4|
+armthrust|sk c 8 340 9 .22 4|sp r 8 240 2 .25 4,st r 6 180 4 .3 4,gr o 1 70 4 .25 4|sk b 1 300 8 .15 4|
+triplekick|ar c 3 0 10 .25 3|ar x 6 80 10 .3 3,st r 6 200 4 .35 3,gr o 1 80 5 .3 3|sk b 1 280 8 .15 3|
+smartstrike|sk l 4 380 12 .2 4,sp c 6 280 2 .25 3|cr r 1 0 50 .2 3,sk r 8 300 12 .25 4,sh r 6 220 3 .4 2|sk b 1 340 10 .15 4|
+icespinner|fk s 8 120 4 .5 2,ar s 4 0 9 .5 2|fk r 10 140 4 .7 4,sh r 8 200 4 .5 2 500,gr o 1 110 5 .4 2|fk b 2 90 4 .5 4|
+throatchop|ar c 3 0 9 .3 5,dt i 6 0 4 .3 1|gr o 1 120 6 .4 5,dt o 8 90 5 .5 1,ar o 4 70 8 .4 2|dt b 1 80 4 .3 5|
+collisioncourse|sh d 6 300 5 .5 1 600,gl r 1 90 14 .3 1|gr o 1 200 8 .55 1,sh r 12 320 4 .6 1 700,fl r 6 150 8 .5 1,sm o 6 60 14 .9 5|fl b 1 90 7 .4 1,sh b 1 120 4 .4 1 300|S
+electrodrift|bo c 4 40 0 .15 3,sk b 6 320 10 .25 3|bo r 8 80 0 .25 3,gr o 1 150 6 .4 3,sp r 10 300 2 .3 3|bo b 1 40 0 .12 3,sp b 1 200 2 .25 3|
+flipturn|bu c 6 180 5 .4 2|bu r 8 150 5 .5 2,gr o 1 110 6 .4 2,ar o 4 60 8 .35 2|bu b 1 80 5 .4 2|
+thunderclap|bo c 3 40 0 .12 3,sk b 6 360 12 .18 4|bo r 6 70 0 .18 3,cr r 1 0 44 .18 3,sp r 8 300 2 .25 3|sk b 1 380 10 .12 4|
+mightycleave|ar c 3 0 14 .3 3,sh c 4 260 4 .4 1 400|ar f 5 60 14 .35 2,sh r 10 260 4 .55 1 700,cr r 1 0 60 .22 3,gr o 1 130 6 .4 1|sh b 1 100 4 .35 1 300|S
+bulkup|pl o 8 100 4 .6 1,gr o 1 110 6 .6 1,ar o 4 0 9 .6 3|||
+dragondance|fl s 10 110 6 .8 1,ar s 6 0 10 .8 3,gr o 1 120 6 .7 3|||
+nastyplot|dt i 10 0 4 .6 5,gl r 1 90 14 .5 1,ar o 4 0 8 .7 1|||
+tailwind|sk o 10 200 12 .5 4,pf o 6 90 9 .7 4,ar s 4 0 9 .8 4|||
+tailglow|st u 8 70 5 1 3 -10,gl r 1 90 18 .7 3|||
+shiftgear|pl o 8 100 4 .7 1,ar s 6 0 9 .7 2,sp r 8 140 2 .4 3|||
+clangoroussoul|ar o 6 0 12 .6 3,gr o 1 130 7 .5 3,dt o 10 100 5 .7 1|||
+bellydrum|gr o 1 110 7 .4 3,gr o 1 170 6 .6 2,pf o 6 80 10 .6 4|||
+metronome|st s 8 90 4 .7 3,gl r 1 80 14 .5 3,dt o 8 60 4 .8 2|||
+rockpolish|sp r 10 140 2 .5 3,st r 6 120 4 .5 3,gr o 1 90 5 .5 2|||
+lunardance|st d 8 60 5 1 3,gl r 1 80 18 .8 3|||
+burningbulwark|fl o 8 110 8 .7 1,gr o 1 130 6 .6 1|||
+terablast|st c 8 240 4 .4 2,gl r 1 90 14 .35 3|st r 8 180 5 .5 2,gr o 1 140 6 .5 3|st b 1 100 4 .3 3|
+hydrosteam|pf c 6 220 8 .4 4,bu c 4 200 4 .4 2|pf u 8 120 9 .6 4,bu u 6 130 5 .6 2|pf b 1 60 8 .4 4|
+malignantchain|dt i 8 0 4 .4 1,ar o 4 0 8 .5 1|dt r 10 110 4 .7 1,gr o 1 120 6 .5 1,bu u 4 90 5 .7 1|dt b 1 50 4 .4 1|
+beatup|sk f 6 280 10 .25 5,sp c 8 240 2 .2 4|sk r 10 260 12 .25 4,sp r 8 200 2 .3 4,gr o 1 80 4 .3 5|sk b 1 260 8 .15 5|
+tachyoncutter|sk l 4 380 12 .2 4,sp c 6 280 2 .25 3|cr r 1 0 40 .18 3,sk x 8 320 12 .22 4,sp r 8 260 2 .3 3|sk b 1 420 10 .14 4|
+dragonenergy|gl r 1 120 16 .5 3,st c 6 200 4 .5 2|st o 8 120 5 .6 3,gr o 1 190 7 .6 2,sh d 6 380 4 .5 1||S
+perishsong|dt i 8 0 4 .5 1,gr o 1 110 6 .6 1|dt o 10 80 5 .8 1,gr o 1 150 7 .6 1,sm r 4 40 12 .9 5||
+mindblown|fl r 10 220 9 .45 1,gl r 1 120 18 .3 3|fl r 12 240 9 .5 1,gr o 1 170 7 .45 1,sh r 8 260 4 .5 3 500||S
+expandingforce|ar o 5 0 9 .5 2,gr o 1 130 6 .5 2|ar o 6 60 8 .5 2,st r 8 150 5 .55 3,gr o 1 160 7 .5 2||
+steameruption|pf o 6 80 9 .7 4,bu r 6 90 5 .6 2|pf u 10 110 10 .8 4,bu u 8 120 5 .7 2,gr o 1 150 7 .5 2||
+ruination|dt i 10 0 4 .5 5,gr o 1 120 6 .6 1|dt o 10 80 5 .8 1,gr o 1 170 7 .6 5,sm r 5 50 14 .9 5||S
 superpower|gr o 1 90 6 .35 1,sk b 8 300 12 .25 1|cx o 6 70 0 1.4 5,gr o 1 170 8 .5 1,pl r 8 240 4 .7 1 700|sk b 2 300 12 .2 1|S
 machpunch|gr o 1 60 4 .2 4|gr o 1 150 5 .25 4,sk r 8 400 10 .15 4,cr r 1 0 40 .15 4|sk b 1 500 8 .1 4|
 brickbreak|pl c 5 200 5 .4 1|pl d 12 150 6 .8 1 800,pf o 6 80 9 .6 0,cr r 1 0 54 .2 3|pl b 1 90 4 .4 1 300|

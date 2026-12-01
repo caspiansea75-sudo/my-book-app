@@ -6,7 +6,7 @@
 type Z = { x: number; y: number; x2: number; y2: number; r: number; id: number };
 type Pal = [string, string, string];
 
-export const BEAM_STYLE = new Set(["solarbeam", "thunderbolt", "hyperbeam", "overheat", "hydrocannon", "zapcannon", "prismaticlaser", "aeroblast", "moongeistbeam", "steelbeam", "fleurcannon", "judgment"]);
+export const BEAM_STYLE = new Set(["solarbeam", "thunderbolt", "hyperbeam", "overheat", "hydrocannon", "zapcannon", "prismaticlaser", "aeroblast", "moongeistbeam", "steelbeam", "fleurcannon", "judgment", "technoblast", "dragonenergy", "dynamaxcannon", "freezingglare", "psywave", "snipeshot", "shadowblast", "flamethrower", "chargebeam", "hydropump", "icebeam", "bubblebeam", "freezedry"]);
 
 const TAU = Math.PI * 2;
 const hash = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -198,6 +198,174 @@ export function drawBeamStyle(g: CanvasRenderingContext2D, id: string, z: Z, a: 
       for (let k = 0; k < 8; k++) { const d = (k * 71 + t * 130) % Math.max(40, L); g.globalAlpha = a * 0.8; g.fillStyle = "#ffe9a0"; g.fillRect(d, -W * 2.4 * (0.5 + hash(k)), 3, W * 4.8 * (0.5 + hash(k))); }
       for (let i = 0; i < 12; i++) { const aa = (i / 12) * TAU - t * 2; g.strokeStyle = "#fff"; g.lineWidth = 2; g.globalAlpha = a * 0.8; g.beginPath(); g.moveTo(L + Math.cos(aa) * W, Math.sin(aa) * W); g.lineTo(L + Math.cos(aa) * W * 3.2, Math.sin(aa) * W * 3.2); g.stroke(); }
       orb(0, W * 2.4, "#fff", "#ffe08a"); orb(L, W * 3, "#fff", "#ffe08a");
+      break;
+    }
+    case "technoblast": {
+      // a data stream: square packets of cyan and gold racing along a thin scanned beam, with a frame ticking at the muzzle
+      halo("#7affff", 1.7, 0.35);
+      g.globalAlpha = a; g.fillStyle = "#e9ffff"; g.fillRect(0, -W * 0.14, L, W * 0.28);
+      for (let d = (t * 520) % 56 - 56; d < L; d += 56) {
+        const k = Math.floor((d + t * 520) / 56);
+        g.fillStyle = k % 2 ? "#ffe45a" : "#3fe6ff"; g.globalAlpha = a * 0.95;
+        g.fillRect(d, -W * 0.5, 30, W); g.fillStyle = "#fff"; g.fillRect(d + 4, -W * 0.18, 22, W * 0.36);
+        g.strokeStyle = "#0a5a78"; g.lineWidth = 1.5; g.strokeRect(d, -W * 0.5, 30, W);
+      }
+      g.strokeStyle = "#9afcff"; g.lineWidth = 2; g.globalAlpha = a * 0.7;
+      for (let k = -2; k <= 2; k += 4) { g.beginPath(); g.moveTo(0, k * W * 0.45); g.lineTo(L, k * W * 0.45); g.stroke(); }
+      for (let r = 0; r < 3; r++) { g.strokeStyle = r % 2 ? "#ffe45a" : "#3fe6ff"; g.globalAlpha = a * (0.9 - r * 0.2); g.strokeRect(-W * (0.4 + r * 0.7), -W * (0.9 + r * 0.7), W * (0.8 + r * 1.4), W * (1.8 + r * 1.4)); }
+      orb(L, W * 2.4, "#fff", "#3fe6ff");
+      break;
+    }
+    case "dragonenergy": {
+      // two ribbons, gold and violet, twisting round each other, with scale-shaped chevrons shooting along the line
+      halo("#c8a0ff", 2.4, 0.45);
+      g.globalAlpha = a * 0.85; g.fillStyle = "#3a1a78"; g.fillRect(0, -W * 0.55, L, W * 1.1);
+      for (let i = 0; i < 2; i++) {
+        g.strokeStyle = i ? "#ffd24a" : "#d9b8ff"; g.lineWidth = W * 0.42; g.globalAlpha = a;
+        g.beginPath();
+        for (let x = 0; x <= L; x += 12) { const y = Math.sin(x * 0.045 - t * 14 + i * Math.PI) * W * 0.75; if (x === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+        g.stroke();
+      }
+      g.fillStyle = "#fff"; g.globalAlpha = a; g.fillRect(0, -W * 0.09, L, W * 0.18);
+      g.strokeStyle = "#fff0b8"; g.lineWidth = 3;
+      for (let d = (t * 480) % 70 - 70; d < L; d += 70) { g.globalAlpha = a * 0.9; g.beginPath(); g.moveTo(d, -W * 1.05); g.lineTo(d + W * 0.9, 0); g.lineTo(d, W * 1.05); g.stroke(); }
+      orb(0, W * 2.4, "#fff", "#c8a0ff"); orb(L, W * 3, "#fff", "#ffd24a");
+      break;
+    }
+    case "dynamaxcannon": {
+      // a colossal red-and-magenta cannon blast: a fat core with shock rings flung down the line and a hexagon lattice in it
+      halo("#ff5a7a", 3, 0.5);
+      g.globalAlpha = a * 0.9; g.fillStyle = "#7a0a3a"; g.fillRect(0, -W * 0.95, L, W * 1.9);
+      g.fillStyle = "#ff3f6a"; g.globalAlpha = a; g.fillRect(0, -W * 0.65, L, W * 1.3);
+      g.fillStyle = "#ffd0e0"; g.fillRect(0, -W * 0.32, L, W * 0.64);
+      g.fillStyle = "#fff"; g.fillRect(0, -W * 0.12, L, W * 0.24);
+      g.strokeStyle = "#ff9ab8"; g.lineWidth = 2; g.globalAlpha = a * 0.7;
+      for (let d = 30; d < L; d += 52) { g.beginPath(); for (let i = 0; i <= 6; i++) { const aa = (i / 6) * TAU; const x = d + Math.cos(aa) * W * 0.5, y = Math.sin(aa) * W * 0.55; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); }
+      for (let d = (t * 380) % 140 - 140; d < L; d += 140) { g.strokeStyle = "#fff"; g.lineWidth = 4; g.globalAlpha = a * 0.95; g.beginPath(); g.ellipse(d, 0, W * 0.3, W * 1.7, 0, 0, TAU); g.stroke(); g.strokeStyle = "#ff3f6a"; g.lineWidth = 2; g.beginPath(); g.ellipse(d, 0, W * 0.45, W * 2.1, 0, 0, TAU); g.stroke(); }
+      orb(0, W * 3, "#fff", "#ff3f6a"); orb(L, W * 3.6, "#fff", "#ff3f6a");
+      break;
+    }
+    case "freezingglare": {
+      // a cold stare: a pale pink-white beam sprinkled with ice crystals that tumble off it, frost fanning at the tip
+      halo("#ffc8f4", 2, 0.4);
+      g.globalAlpha = a * 0.9; g.fillStyle = c0; g.fillRect(0, -W * 0.5, L, W);
+      g.fillStyle = "#ffe4fa"; g.globalAlpha = a; g.fillRect(0, -W * 0.26, L, W * 0.52);
+      g.fillStyle = "#fff"; g.fillRect(0, -W * 0.1, L, W * 0.2);
+      for (let k = 0; k < 16; k++) {
+        const d = (k * 47 + t * 260) % Math.max(40, L), y = Math.sin(k * 3.1 + t * 5) * W * 1.5, sz = W * (0.22 + hash(k) * 0.2);
+        g.save(); g.translate(d, y); g.rotate(t * 3 + k); g.strokeStyle = k % 2 ? "#fff" : "#bfeaff"; g.lineWidth = 2; g.globalAlpha = a;
+        for (let m = 0; m < 3; m++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(-sz, 0); g.lineTo(sz, 0); g.stroke(); }
+        g.restore();
+      }
+      for (let i = 0; i < 7; i++) { const aa = (i / 7 - 0.5) * 1.6; g.strokeStyle = "#e8fbff"; g.lineWidth = 3; g.globalAlpha = a * 0.85; g.beginPath(); g.moveTo(L, 0); g.lineTo(L + Math.cos(aa) * W * 3.2, Math.sin(aa) * W * 3.2); g.stroke(); }
+      orb(0, W * 2, "#fff", "#ff9be6"); orb(L, W * 2.6, "#fff", "#bfeaff");
+      break;
+    }
+    case "psywave": {
+      // three sine waves of colour sliding over each other, like a ripple in the air
+      halo("#ffb8f0", 2.2, 0.35);
+      const cols = ["#ff7ad8", "#7ad8ff", "#ffe27a"];
+      for (let i = 0; i < 3; i++) {
+        g.strokeStyle = cols[i]!; g.lineWidth = W * 0.34; g.globalAlpha = a * 0.9; g.beginPath();
+        for (let x = 0; x <= L; x += 10) { const y = Math.sin(x * 0.03 - t * 11 + i * 2.1) * W * 1.05 * Math.min(1, x / 60 + 0.2); if (x === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+        g.stroke();
+      }
+      g.strokeStyle = "#fff"; g.lineWidth = W * 0.12; g.globalAlpha = a; g.beginPath(); g.moveTo(0, 0); g.lineTo(L, 0); g.stroke();
+      orb(0, W * 2, "#fff", "#ff9be6"); orb(L, W * 2.4, "#fff", "#7ad8ff");
+      break;
+    }
+    case "snipeshot": {
+      // a needle of water: very thin and very bright, with scope ticks along it and a reticle where it lands
+      halo("#9ad8ff", 1, 0.3);
+      g.globalAlpha = a; g.fillStyle = "#3a9aff"; g.fillRect(0, -W * 0.2, L, W * 0.4);
+      g.fillStyle = "#fff"; g.fillRect(0, -W * 0.08, L, W * 0.16);
+      g.strokeStyle = "#cfeaff"; g.lineWidth = 1.5; g.globalAlpha = a * 0.8;
+      for (let d = 30; d < L; d += 30) { const h = d % 90 === 0 ? W * 0.9 : W * 0.45; g.beginPath(); g.moveTo(d, -h); g.lineTo(d, h); g.stroke(); }
+      for (let k = 0; k < 6; k++) { const d = (k * 91 + t * 700) % Math.max(40, L); g.fillStyle = "#fff"; g.globalAlpha = a; g.fillRect(d, -W * 0.3, 18, W * 0.6); }
+      g.strokeStyle = "#fff"; g.lineWidth = 2; g.globalAlpha = a;
+      g.beginPath(); g.arc(L, 0, W * 1.3, 0, TAU); g.stroke();
+      g.beginPath(); g.moveTo(L - W * 2, 0); g.lineTo(L - W * 0.7, 0); g.moveTo(L + W * 0.7, 0); g.lineTo(L + W * 2, 0); g.moveTo(L, -W * 2); g.lineTo(L, -W * 0.7); g.moveTo(L, W * 0.7); g.lineTo(L, W * 2); g.stroke();
+      orb(L, W * 1.6, "#fff", "#3a9aff");
+      break;
+    }
+    case "shadowblast": {
+      // black-violet smoke pouring along the line, with pale ghost-light curling through it
+      halo("#6a2ab8", 2.2, 0.5);
+      g.globalAlpha = a * 0.92; g.fillStyle = "#14062a"; g.fillRect(0, -W * 0.6, L, W * 1.2);
+      for (let k = 0; k < 18; k++) {
+        const d = (k * 53 + t * 170) % Math.max(40, L), y = Math.sin(k * 2.3 + t * 4) * W * 0.9, r = W * (0.5 + hash(k) * 0.5);
+        g.fillStyle = k % 3 ? "rgba(60,16,110,0.8)" : "rgba(160,90,230,0.7)"; g.globalAlpha = a; g.beginPath(); g.arc(d, y, r, 0, TAU); g.fill();
+      }
+      g.strokeStyle = "#e6d2ff"; g.lineWidth = W * 0.16; g.globalAlpha = a * 0.9; g.beginPath();
+      for (let x = 0; x <= L; x += 10) { const y = Math.sin(x * 0.05 - t * 9) * W * 0.4; if (x === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+      g.stroke();
+      orb(0, W * 2.2, "#e6d2ff", "#6a2ab8"); orb(L, W * 2.8, "#e6d2ff", "#6a2ab8");
+      break;
+    }
+    case "flamethrower": {
+      // a roaring tongue of fire that widens toward the target, with licking flames and rising embers
+      halo("#ff6a1a", 2.2, 0.45);
+      g.fillStyle = "#ff4a12"; g.globalAlpha = a * 0.85;
+      g.beginPath(); g.moveTo(0, -W * 0.3); g.lineTo(L, -W * 1.2); g.lineTo(L, W * 1.2); g.lineTo(0, W * 0.3); g.closePath(); g.fill();
+      for (let k = 0; k < 16; k++) { const d = (k * 47 + t * 340) % Math.max(40, L), w = W * (0.3 + 0.9 * d / Math.max(1, L)); const y = Math.sin(k * 2.7 + t * 12) * w * 0.8; g.globalAlpha = a * 0.9; g.fillStyle = k % 3 ? "#ffa322" : "#ffe27a"; g.beginPath(); g.ellipse(d, y, 20 + w * 0.5, w * 0.5, 0, 0, TAU); g.fill(); }
+      g.fillStyle = "#fff6c8"; g.globalAlpha = a * 0.9; g.beginPath(); g.moveTo(0, -W * 0.14); g.lineTo(L * 0.7, -W * 0.5); g.lineTo(L * 0.7, W * 0.5); g.lineTo(0, W * 0.14); g.closePath(); g.fill();
+      for (let k = 0; k < 10; k++) { const d = (k * 61 + t * 150) % Math.max(40, L), y = -W * (0.6 + ((t * 1.3 + k * 0.17) % 1) * 1.6) * (k % 2 ? 1 : -1); g.fillStyle = "#ffd070"; g.globalAlpha = a * 0.8; g.fillRect(d, y, 3, 3); }
+      orb(0, W * 2, "#fff6c8", "#ff7a1a");
+      break;
+    }
+    case "chargebeam": {
+      // a tight bright cable with energy beads running down it and small sparks arcing off
+      halo(c0, 1.5, 0.4);
+      g.strokeStyle = c1; g.lineWidth = W * 0.55; g.globalAlpha = a * 0.9; g.beginPath(); g.moveTo(0, 0); g.lineTo(L, 0); g.stroke();
+      g.strokeStyle = "#fff"; g.lineWidth = W * 0.2; g.beginPath(); g.moveTo(0, 0); g.lineTo(L, 0); g.stroke();
+      for (let k = 0; k < 8; k++) { const d = (k * 70 + t * 480) % Math.max(40, L); g.globalAlpha = a; g.fillStyle = "#fff"; g.beginPath(); g.arc(d, 0, W * 0.5, 0, TAU); g.fill(); g.strokeStyle = c1; g.lineWidth = 2; g.beginPath(); g.arc(d, 0, W * 0.9, 0, TAU); g.stroke(); }
+      for (let k = 0; k < 6; k++) { const d = hash(seed + k * 5) * L, dir = hash(seed + k) > 0.5 ? 1 : -1; g.strokeStyle = c1; g.lineWidth = 1.6; g.globalAlpha = a * 0.9; g.beginPath(); g.moveTo(d, 0); g.lineTo(d + 8, dir * W * 0.9); g.lineTo(d - 4, dir * W * 1.6); g.stroke(); }
+      orb(0, W * 1.6); orb(L, W * 2);
+      break;
+    }
+    case "hydropump": {
+      // a thick pressurised jet: banded water with white foam streaks and spray flung from the sides
+      halo("#2a7ad6", 2, 0.4);
+      g.fillStyle = "#2f86e8"; g.globalAlpha = a * 0.92; g.fillRect(0, -W * 0.75, L, W * 1.5);
+      g.fillStyle = "#7cc4ff"; g.globalAlpha = a * 0.9; g.fillRect(0, -W * 0.4, L, W * 0.8);
+      g.strokeStyle = "#ffffff"; g.lineWidth = 2.2;
+      for (let k = 0; k < 9; k++) { const y = (k / 8 - 0.5) * W * 1.3, d = (t * 520 + k * 91) % Math.max(60, L); g.globalAlpha = a * 0.85; g.beginPath(); g.moveTo(d, y); g.lineTo(Math.min(L, d + 60), y); g.stroke(); }
+      for (let k = 0; k < 14; k++) { const d = (k * 43 + t * 300) % Math.max(40, L), y = (k % 2 ? 1 : -1) * W * (0.8 + ((t * 2 + k * 0.21) % 1) * 1.3); g.fillStyle = "#d8f0ff"; g.globalAlpha = a * 0.85; g.beginPath(); g.arc(d, y, 2.6, 0, TAU); g.fill(); }
+      orb(0, W * 2, "#fff", "#4aa6ff"); orb(L, W * 3, "#fff", "#7cc4ff");
+      break;
+    }
+    case "icebeam": {
+      // a lance of pale blue crystal with hexagonal facets, frost flecks and a shard cluster at the tip
+      halo("#8fe0ff", 1.8, 0.45);
+      g.fillStyle = "#bfeeff"; g.globalAlpha = a * 0.9; g.fillRect(0, -W * 0.5, L, W);
+      g.fillStyle = "#ffffff"; g.globalAlpha = a * 0.9; g.fillRect(0, -W * 0.16, L, W * 0.32);
+      g.strokeStyle = "#5cc8ff"; g.lineWidth = 2;
+      for (let d = 18; d < L; d += 36) { g.globalAlpha = a * 0.8; g.beginPath(); g.moveTo(d, -W * 0.5); g.lineTo(d + 16, 0); g.lineTo(d, W * 0.5); g.stroke(); }
+      for (let k = 0; k < 14; k++) { const d = (k * 57 + t * 220) % Math.max(40, L), y = Math.sin(k * 3.1 + t * 5) * W * 1.3; g.fillStyle = "#fff"; g.globalAlpha = a * 0.9; g.save(); g.translate(d, y); g.rotate(t * 3 + k); g.fillRect(-3, -1, 6, 2); g.fillRect(-1, -3, 2, 6); g.restore(); }
+      g.fillStyle = "#e8fbff"; g.globalAlpha = a;
+      for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(L - 6, k * W * 0.3); g.lineTo(L + W * (1.4 - Math.abs(k) * 0.25), k * W * 0.6); g.lineTo(L - 6, k * W * 0.3 + 7); g.closePath(); g.fill(); }
+      orb(0, W * 1.6, "#fff", "#8fe0ff");
+      break;
+    }
+    case "bubblebeam": {
+      // a stream of translucent bubbles of every size, each with a glint, wobbling along the line
+      halo("#6ab8ff", 1.6, 0.25);
+      for (let k = 0; k < 26; k++) {
+        const d = (k * 37 + t * 260) % Math.max(40, L), y = Math.sin(k * 1.9 + t * 6) * W * 0.9, r = W * (0.22 + hash(k + 4) * 0.4);
+        g.globalAlpha = a * 0.55; g.fillStyle = "#9ad4ff"; g.beginPath(); g.arc(d, y, r, 0, TAU); g.fill();
+        g.globalAlpha = a; g.strokeStyle = "#e6f6ff"; g.lineWidth = 1.6; g.beginPath(); g.arc(d, y, r, 0, TAU); g.stroke();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(d - r * 0.35, y - r * 0.35, r * 0.22, 0, TAU); g.fill();
+      }
+      orb(0, W * 1.4, "#fff", "#6ab8ff");
+      break;
+    }
+    case "freezedry": {
+      // drifting snow-white mist with falling snowflakes and a faint violet edge, softer than Ice Beam
+      halo("#c6b8ff", 2.4, 0.4);
+      for (let k = 0; k < 20; k++) { const d = (k * 49 + t * 190) % Math.max(40, L), y = Math.sin(k * 2.1 + t * 3) * W * 0.8, r = W * (0.5 + hash(k) * 0.5); g.globalAlpha = a * 0.55; g.fillStyle = k % 3 ? "#e8f4ff" : "#c9d6ff"; g.beginPath(); g.arc(d, y, r, 0, TAU); g.fill(); }
+      g.strokeStyle = "#ffffff"; g.lineWidth = 2;
+      for (let k = 0; k < 12; k++) { const d = (k * 61 + t * 140) % Math.max(40, L), y = (hash(k + 9) - 0.5) * W * 3; g.globalAlpha = a * 0.95; g.save(); g.translate(d, y); g.rotate(t * 2 + k); for (let q = 0; q < 3; q++) { g.rotate(Math.PI / 3); g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.stroke(); } g.restore(); }
+      orb(0, W * 2, "#fff", "#c6b8ff"); orb(L, W * 2.4, "#fff", "#a8d8ff");
       break;
     }
   }

@@ -17,6 +17,10 @@ import { DUSK_BIG, DUSK_IDS, duskFlat, duskItems, duskIsGhost, type DuskSig } fr
 import { WYRM_BIG, WYRM_IDS, wyrmFlat, wyrmItems, type WyrmSig } from "./arena-wyrm";
 import { electroBoom } from "./arena-elec";
 import { COSMIC_SHOT, drawCosmicShot, drawSty, flatSty, newSty, tickSty, type Sty } from "./arena-style";
+import { drawVariantShot } from "./arena-shotart";
+import { fancyHit } from "./arena-hitfancy";
+import { drawStatusFancy, statusBurst } from "./arena-statusfx";
+import { drawGimmickAura } from "./arena-gimmickfx";
 import { FX13_IDS, boom13, flat13, items13, newF13, tick13, type F13 } from "./arena-fx13";
 import { isVortex } from "./arena-vortex";
 import { HELL_IDS, hellFlat, hellItems, type HellSig } from "./arena-hell";
@@ -1714,6 +1718,7 @@ export class ArenaRenderer {
             this.elementBurst(e.x, e.y, e.type, e.heavy ? 56 : 30);
             const vmd = e.mv ? MOVES[e.mv] : undefined;
             if (vmd && !SPEC_ART.has(vmd.id)) vfxHit(vmd.id, vmd, e.x, e.y, e.heavy, e.dx, e.dy, this.sctx);
+            if (vmd && (vmd.kind === "proj" || vmd.kind === "beam" || vmd.kind === "bolt" || vmd.kind === "homing")) fancyHit((q) => this.parts.push(q as Parti), vmd.id, c, e.x, e.y, Math.atan2(e.dy || 0.0001, e.dx || 0.0001), e.heavy);
             this.parts.push({ kind: "splat", x: e.x, y: e.y, vx: 0, vy: 0, g: 0, life: 0.3, max: 0.3, size: e.heavy ? 60 : 38, grow: 0, color: c, edge: e.type, seed: Math.random() * 99, rot: rnd(0, 6.28) });
             this.parts.push({ kind: "glow", x: e.x, y: e.y, vx: 0, vy: 0, g: 0, life: 0.22, max: 0.22, size: e.heavy ? 26 : 16, grow: e.heavy ? 150 : 90, color: c });
             if (e.crit || e.heavy) this.parts.push({ kind: "cross", x: e.x, y: e.y, vx: 0, vy: 0, g: 0, life: 0.24, max: 0.24, size: e.crit ? 56 : 40, grow: 0, color: e.crit ? "#ffe08a" : "#ffffff" });
@@ -2025,6 +2030,7 @@ export class ArenaRenderer {
         case "status":
           this.pop(e.x, e.y - 20, { brn: "BURNED!", psn: "POISONED!", par: "PARALYZED!", frz: "FROZEN!", cnf: "CONFUSED!", slp: "ASLEEP!" }[e.kind], { brn: "#ff8a3d", psn: "#c070e0", par: "#ffe14d", frz: "#8ee8ff", cnf: "#ff9be6", slp: "#9fb4ff" }[e.kind], 13, 900);
           this.ring(e.x, e.y, { brn: "#ff8a3d", psn: "#c070e0", par: "#ffe14d", frz: "#8ee8ff", cnf: "#ff9be6", slp: "#9fb4ff" }[e.kind], 50, 0.4);
+          statusBurst((q) => this.parts.push(q as Parti), e.kind, e.x, e.y);
           break;
         case "ability":
           // an ability just did something: its name floats up over the Pokémon, in gold
@@ -5484,6 +5490,7 @@ export class ArenaRenderer {
       g.globalAlpha = 0.25; g.fillStyle = "#1a2050"; g.beginPath(); g.ellipse(f.x, f.y - f.r * 0.1, f.r * 1.2, f.r * 1.3, 0, 0, Math.PI * 2); g.fill();
       }
     }
+    drawStatusFancy(g, f, t);
     // the badge row: one small pill per condition, above the head
     if (badges.length) {
       g.globalAlpha = 1; g.font = "800 9px system-ui, sans-serif"; g.textAlign = "center";
@@ -6295,7 +6302,7 @@ export class ArenaRenderer {
         const R = Math.max(20, p.r * 2.5), up = 18, ang = Math.atan2(p.vy, p.vx), age = S.time - p.born;
         this.at(g, p.x, p.y, "mix", () => {
           g.save(); g.translate(p.x, p.y - (this.v3 ? 0 : up)); g.rotate(ang);
-          drawCosmicShot(g, COSMIC_SHOT[p.type]!, p.type, this.t + p.id, R, age);
+          if (!drawVariantShot(g, p.mv, this.t + p.id, R, age)) drawCosmicShot(g, COSMIC_SHOT[p.type]!, p.type, this.t + p.id, R, age);
           g.restore();
         }, "p", this.v3 ? 32 : 0);
         if (Math.random() < 0.8) this.parts.push({ kind: "spark", x: p.x - Math.cos(ang) * R * 2 + rnd(-6, 6), y: p.y - (this.v3 ? 0 : up) - Math.sin(ang) * R * 2 + rnd(-6, 6), vx: -Math.cos(ang) * 60 + rnd(-50, 50), vy: -Math.sin(ang) * 60 + rnd(-50, 50), g: 0, life: rnd(0.3, 0.6), max: 0.6, size: rnd(1.2, 2.6), grow: 0, color: Math.random() < 0.5 ? "#e8f0ff" : "#ffe6a0", rot: 0, vr: 0 });
@@ -7474,6 +7481,7 @@ export class ArenaRenderer {
       g.restore();
       if (Math.random() < 0.6) this.parts.push({ kind: "dot", x: f.x + rnd(-f.r, f.r), y: f.y + f.r * 0.4, vx: rnd(-20, 20), vy: -90, g: 0, life: 0.6, max: 0.6, size: 3.5, grow: 0, color: "#ffd96b" });
     }
+    drawGimmickAura(g, f as never, this.t, col);
     if (f.buffT > 0) {
       g.save();
       g.globalCompositeOperation = "lighter";
