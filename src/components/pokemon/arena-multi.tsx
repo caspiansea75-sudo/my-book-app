@@ -5,6 +5,8 @@ import { pmdEnabled, pmdSetEnabled } from "@/components/pokemon/arena-pmd";
 import { sfx } from "@/components/pokemon/arena-sfx";
 import { MusicControl } from "@/components/pokemon/arena-music-control";
 import { aimHandlers, currentAim } from "@/components/pokemon/aim-pad";
+import { RankedPanel } from "@/components/pokemon/arena-ranked";
+import { rankedDone, rankedReport, type RankedResult } from "@/lib/arena-ranked-api";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
 import { MovePicker, loadMoves, saveMoves } from "@/components/pokemon/move-picker";
 import { TypeIcon } from "@/components/pokemon/type-icons";
@@ -168,6 +170,8 @@ export function ArenaMulti() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const roomId = room?.id ?? null;
+  /** The room that came from the ranked queue (its result moves the rating). */
+  const [rankedRoom, setRankedRoom] = useState<number | null>(null);
 
   useEffect(() => setPickState(loadPick()), []);
   useEffect(() => setSquadState(loadSquad()), []);
@@ -271,6 +275,8 @@ export function ArenaMulti() {
 
   const leave = useCallback(async () => {
     if (roomId) await arenaLeave({ data: { id: roomId } }).catch(() => undefined);
+    if (rankedRoom) void rankedDone().catch(() => undefined);
+    setRankedRoom(null);
     setRoom(null);
     setLobby(null);
   }, [roomId]);
@@ -290,6 +296,7 @@ export function ArenaMulti() {
         init={room}
         live={room}
         onLeave={leave}
+        onResult={rankedRoom === room.id ? (won) => rankedReport({ data: { roomId: room.id, won } }) : undefined}
         onRematch={() => run(async () => setRoom(await arenaRematch({ data: { id: room.id } })))}
         onReport={(results) => void arenaReport({ data: { id: room.id, round: room.round, results } }).then(setRoom).catch(() => undefined)}
         onNext={() => void arenaNextRound({ data: { id: room.id } }).then(setRoom).catch(() => undefined)}
@@ -352,6 +359,15 @@ export function ArenaMulti() {
         <p>{t("২ থেকে ৫ জন সদস্য। প্রতিটি পোকেমনের মাথার উপর সদস্যের নাম দেখা যায়।", "2 to 5 members. Each Pokémon wears its member's name above its head.")}</p>
       </div>
       {pickArea}
+      <RankedPanel
+        pick={squad[0]!}
+        t={t}
+        onError={setErr}
+        onMatched={(id) => {
+          setRankedRoom(id);
+          void arenaRoomGet({ data: { id } }).then((v) => v && setRoom(v)).catch((e) => setErr(msg(e)));
+        }}
+      />
       <div className="am-create">
         <b>{t("নতুন রুম", "New room")}</b>
         <div className="ab-modes">
@@ -450,7 +466,7 @@ type Wire = { k: string };
 
 let pendingFsExit: ReturnType<typeof setTimeout> | null = null;
 
-export function MpGame({ init, live, onLeave, onRematch, onReport, onNext }: { init: ArenaRoomView; live: ArenaRoomView; onLeave: () => void; onRematch: () => void; onReport: (r: { memberId: number; place: number; kos: number }[]) => void; onNext: () => void }) {
+export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onResult }: { init: ArenaRoomView; live: ArenaRoomView; onLeave: () => void; onResult?: (won: boolean) => Promise<RankedResult>; onRematch: () => void; onReport: (r: { memberId: number; place: number; kos: number }[]) => void; onNext: () => void }) {
   const { t } = useT();
   const me = useMe();
   const isHost = init.hostId === init.you;
@@ -459,13 +475,14 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext }: { i
   const quick = init.mode === "quick";
   const finalRound = coop || init.curRound >= init.rounds;
   const [picked, setPicked] = useState(false);
-  const cb = useRef({ onReport, onNext });
-  cb.current = { onReport, onNext };
+  const cb = useRef<{ onReport: typeof onReport; onNext: typeof onNext; onResult?: typeof onResult }>({ onReport, onNext, onResult });
+  cb.current = { onReport, onNext, onResult } as typeof cb.current;
   const reported = useRef(false);
   const [status, setStatus] = useState<"connecting" | "play" | "lost" | "empty">("connecting");
   const [hud, setHud] = useState<Hud | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [team, setTeam] = useState({ wave: 0, score: 0 });
+  const [ratingNote, setRatingNote] = useState<{ delta: number; rating: number } | null>(null);
   const [winTeam, setWinTeam] = useState<{ win: number; mine: number } | null>(null);
   const [out, setOut] = useState<number | null>(null);
   /** Who a knocked-out player is watching while the fight goes on. */
@@ -1045,6 +1062,16 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext }: { i
               setTeam({ wave: V.wave, score: V.score });
               if (quick ? mine?.team === qw : teamBattle ? wTeam >= 0 && mine?.team === wTeam : !coop && V.winnerId && mine?.id === V.winnerId) sfx.win();
               else sfx.lose();
+              // a ranked match: say who won; the server moves the rating when both sides agree (the other side's report can come a moment later)
+              if (quick && cb.current.onResult && !reported.current) {
+                reported.current = true;
+                const won = mine?.team === qw;
+                const send = (left: number) => void cb.current.onResult!(won).then((r) => {
+                  if (r?.applied) setRatingNote({ delta: r.delta, rating: r.rating });
+                  else if (left > 0) setTimeout(() => send(left - 1), 3000);
+                }).catch(() => (left > 0 ? setTimeout(() => send(left - 1), 3000) : undefined));
+                send(6);
+              }
               // the host writes the round into the match standings
               if (isHost && !coop && !teamBattle && !quick && !reported.current) {
                 reported.current = true;
@@ -1363,6 +1390,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext }: { i
                   {rows[0]?.you ? t("আপনি জিতেছেন!", "You won!") : `${rows[0]?.name ?? "?"} ${t("জিতেছে", "wins")}`}
                 </h2>
               )}
+              {ratingNote ? <p style={{ color: ratingNote.delta >= 0 ? "#7fe08a" : "#ff9a9a" }}>{t("র‍্যাটিং", "Rating")} {ratingNote.delta >= 0 ? "+" : ""}{ratingNote.delta} → <b>{ratingNote.rating}</b></p> : null}
               <div className="am-rank">
                 {rows.map((r) => (
                   <div key={r.id} className={`am-rank-row ${r.you ? "you" : ""}`}>

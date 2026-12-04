@@ -7,6 +7,7 @@
  * Everything is in world coordinates; each upright piece translates to its own foot first.
  */
 import type { Sig } from "@/components/pokemon/arena-sigfx";
+import { stackFlat, stackItems } from "./arena-stack";
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -112,6 +113,10 @@ const env = (u: number) => sm(0, 0.18, u) * (1 - sm(0.68, 1, u));
 /* ------------------------------------------------------------------ flat layer */
 
 export function aoeFlat(g: G, s: Sig) {
+  aoeFlat0(g, s);
+  stackFlat(g, s, specOf(s));
+}
+function aoeFlat0(g: G, s: Sig) {
   const p = specOf(s);
   const u = Math.min(1, s.t / s.life);
   const fade = sm(0, 0.08, u) * (1 - sm(0.62, 1, u));
@@ -379,6 +384,10 @@ export function aoeFlat(g: G, s: Sig) {
 /* ------------------------------------------------------------------ upright layer */
 
 export function aoeItems(s: Sig, push: (x: number, y: number, dy: number, draw: (g: G) => void) => void) {
+  aoeItems0(s, push);
+  stackItems(s, specOf(s), push);
+}
+function aoeItems0(s: Sig, push: (x: number, y: number, dy: number, draw: (g: G) => void) => void) {
   const p = specOf(s);
   const u = Math.min(1, s.t / s.life);
   const e = env(u);

@@ -3,6 +3,7 @@
  * was the same twin-spiral beam in a different colour. Each id below draws its own body: a different shape, rhythm and ornament along the line.
  * The caller has saved the canvas; these functions translate and rotate it themselves, like the beams in the renderer do.
  */
+import { drawBeamStack } from "./arena-stack";
 type Z = { x: number; y: number; x2: number; y2: number; r: number; id: number };
 type Pal = [string, string, string];
 
@@ -369,5 +370,7 @@ export function drawBeamStyle(g: CanvasRenderingContext2D, id: string, z: Z, a: 
       break;
     }
   }
+  g.globalAlpha = 1;
+  drawBeamStack(g, id, L, W, a, t, pal);
   return true;
 }

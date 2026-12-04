@@ -21,6 +21,7 @@ import { drawVariantShot } from "./arena-shotart";
 import { fancyHit } from "./arena-hitfancy";
 import { drawStatusFancy, statusBurst } from "./arena-statusfx";
 import { drawGimmickAura } from "./arena-gimmickfx";
+import { drawShotStack } from "./arena-stack";
 import { FX13_IDS, boom13, flat13, items13, newF13, tick13, type F13 } from "./arena-fx13";
 import { isVortex } from "./arena-vortex";
 import { HELL_IDS, hellFlat, hellItems, type HellSig } from "./arena-hell";
@@ -6303,6 +6304,7 @@ export class ArenaRenderer {
         this.at(g, p.x, p.y, "mix", () => {
           g.save(); g.translate(p.x, p.y - (this.v3 ? 0 : up)); g.rotate(ang);
           if (!drawVariantShot(g, p.mv, this.t + p.id, R, age)) drawCosmicShot(g, COSMIC_SHOT[p.type]!, p.type, this.t + p.id, R, age);
+          drawShotStack(g, p.mv, col(p.type), this.t + p.id, R, age);
           g.restore();
         }, "p", this.v3 ? 32 : 0);
         if (Math.random() < 0.8) this.parts.push({ kind: "spark", x: p.x - Math.cos(ang) * R * 2 + rnd(-6, 6), y: p.y - (this.v3 ? 0 : up) - Math.sin(ang) * R * 2 + rnd(-6, 6), vx: -Math.cos(ang) * 60 + rnd(-50, 50), vy: -Math.sin(ang) * 60 + rnd(-50, 50), g: 0, life: rnd(0.3, 0.6), max: 0.6, size: rnd(1.2, 2.6), grow: 0, color: Math.random() < 0.5 ? "#e8f0ff" : "#ffe6a0", rot: 0, vr: 0 });

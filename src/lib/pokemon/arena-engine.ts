@@ -3418,6 +3418,32 @@ export function newQuickGame(picks: QuickPick[], arena: StageKind | "random", le
   return S;
 }
 
+/** A gym leader's team for the Solo Gym Challenge (see arena-gyms.ts). */
+export type GymSpec = { arena: StageKind; scale: { hp: number; dmg: number; cd: number }; team: { species: string; gimmick: GimmickKind; moves?: string[] }[] };
+
+/** Gym Challenge: the same 3v3 as a Quick Battle, but the other side is the leader's own fixed team on the leader's arena. */
+export function newGymGame(picks: QuickPick[], gym: GymSpec): State {
+  const S = newQuickGame(picks, gym.arena, "normal");
+  const theirs: Fighter[] = gym.team.slice(0, 3).map((m) => {
+    const sp = speciesOf(m.species);
+    const f = makeFighter(S, sp, 1, false, W - 230 * K, CY, { hp: gym.scale.hp, dmg: gym.scale.dmg });
+    f.cdMul = gym.scale.cd;
+    f.face = Math.PI;
+    f.cpuGimmick = true;
+    const forms = MEGAS[sp.id] ?? [];
+    f.gimmick = gimmicksFor(sp.id).includes(m.gimmick) ? m.gimmick : "awaken";
+    f.megaForm = forms[0] ?? null;
+    if (f.gimmick === "mega" && !f.megaForm) f.gimmick = "awaken";
+    f.teraType = sp.types[0] && TERA_TYPES.includes(sp.types[0]) ? sp.types[0] : "Normal";
+    if (m.moves) f.loadout = cleanMoves(sp.id, m.moves);
+    return f;
+  });
+  S.squads = [S.squads![0]!, theirs];
+  S.fighters = [S.squads[0]![0]!, theirs[0]!];
+  unstick(S);
+  return S;
+}
+
 const swapBusy = (f: Fighter) => !!(f.slamT > 0 || f.cast || f.channel || f.dash || f.grabT > 0 || f.stun > 0 || f.mega > 0 || f.dyna > 0 || f.tera || f.awaken > 0);
 
 function sendOut(S: State, team: number, cur: Fighter, nxt: Fighter) {

@@ -13,9 +13,10 @@ import { AbilityPicker, loadAbility, saveAbility } from "@/components/pokemon/ab
 import { abilityDef } from "@/lib/pokemon/arena-abilities";
 import { TypeIcon } from "@/components/pokemon/type-icons";
 import { Sprite, useT } from "@/components/pokemon/ui";
+import { ALL_GYMS, gymOpen, loadBadges, saveBadges } from "@/lib/pokemon/arena-gyms";
 import { mobilityOf } from "@/lib/pokemon/arena-mobility";
 import { FIELDS, GIMMICKS, GMAX, gimInfo, isOriginSpecies, ITEMS, MEGAS, MOVES, PERKS, ROSTER, TERA_TYPES, Z_MOVES, Z_SIGNATURE, gimmicksFor, isSwimmer, locoOf, speciesOf, type FieldKind, type GimmickKind, type Loco } from "@/lib/pokemon/arena-data";
-import { ARENAS, ARENA, begin, choosePerk, gimmickActive, moveOf, newGame, newQuickGame, playerOf, step, swapTo, type Ev, type Input, type Level, type Mode, type StageKind, type State } from "@/lib/pokemon/arena-engine";
+import { ARENAS, ARENA, begin, choosePerk, gimmickActive, moveOf, newGame, newGymGame, newQuickGame, playerOf, step, swapTo, type Ev, type Input, type Level, type Mode, type StageKind, type State } from "@/lib/pokemon/arena-engine";
 import { TYPE_COLOR } from "@/lib/pokemon/shared";
 import "@/components/pokemon/arena-brawl.css";
 
@@ -130,6 +131,13 @@ export function ArenaBrawl() {
   const [slot, setSlot] = useState(0);
   const [arena, setArena] = useState<StageKind | "random">("random");
   const [level, setLevel] = useState<Level>("normal");
+  /** Solo Gym Challenge: a Quick Battle against a gym leader's own team. */
+  const [gym, setGym] = useState(false);
+  const [gymSel, setGymSel] = useState(0);
+  const [badges, setBadges] = useState<number[]>([]);
+  const gymRun = useRef<number | null>(null);
+  const [gymWon, setGymWon] = useState<number | null>(null);
+  useEffect(() => setBadges(loadBadges()), []);
   const cfgRef = useRef<Record<string, { g: GimmickKind; m: string; t: string }>>({});
   const canvas = useRef<HTMLCanvasElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -290,15 +298,13 @@ export function ArenaBrawl() {
     let S: State;
     if (mode === "quick") {
       cfgRef.current[pick] = { g: gimmick, m: megaId, t: teraType };
-      S = newQuickGame(
-        team.map((id) => {
-          const c = cfgRef.current[id];
-          const g = c && gimmicksFor(id).includes(c.g) ? c.g : "awaken";
-          return { species: id, moves: id === pick ? moves : loadMoves(id), ability: loadAbility(id), gimmick: g, mega: c?.m ?? (MEGAS[id] ?? [])[0]?.id ?? "", tera: c?.t ?? speciesOf(id).types[0] };
-        }),
-        arena,
-        level,
-      );
+      const picks = team.map((id) => {
+        const c = cfgRef.current[id];
+        const g = c && gimmicksFor(id).includes(c.g) ? c.g : "awaken";
+        return { species: id, moves: id === pick ? moves : loadMoves(id), ability: loadAbility(id), gimmick: g, mega: c?.m ?? (MEGAS[id] ?? [])[0]?.id ?? "", tera: c?.t ?? speciesOf(id).types[0] };
+      });
+      gymRun.current = gym && gymOpen(gymSel, loadBadges()) ? gymSel : null;
+      S = gymRun.current !== null ? newGymGame(picks, ALL_GYMS[gymRun.current]!) : newQuickGame(picks, arena, level);
     } else S = newGame(mode, pick, { gimmick, mega: megaId, tera: teraType, moves, ability: loadAbility(pick), arena: arena === "random" ? ARENAS[Math.floor(Math.random() * ARENAS.length)] : arena });
     begin(S);
     const r = rt.current;
@@ -314,9 +320,10 @@ export function ArenaBrawl() {
     r.drawFailed = false;
     setPaused(false);
     setResult(null);
+    setGymWon(null);
     setHud(null);
     setScreen("play");
-  }, [mode, pick, gimmick, megaId, teraType, moves, enterFs, team, arena, level]);
+  }, [mode, pick, gimmick, megaId, teraType, moves, enterFs, team, arena, level, gym, gymSel]);
 
   /* ----------------------------------------------------------- the loop */
 
@@ -366,7 +373,14 @@ export function ArenaBrawl() {
     const next = { ...prev };
     let best = false;
     if (S.mode === "quick") {
-      /* Quick Battle is not part of the saved records */
+      /* Quick Battle is not part of the saved records; a won gym adds its badge */
+      const gi = gymRun.current;
+      if (gi !== null && S.winner) {
+        const b = [...new Set([...loadBadges(), gi])];
+        saveBadges(b);
+        setBadges(b);
+        setGymWon(gi);
+      }
     } else if (S.mode === "survival") {
       if (S.score > prev.bestScore) {
         next.bestScore = S.score;
@@ -787,9 +801,13 @@ export function ArenaBrawl() {
             <b>{t("সারভাইভাল", "Survival")}</b>
             <span>{t("ওয়েভের পর ওয়েভ। প্রতি ওয়েভের পর একটি পার্ক বেছে নিন। বস: ৫ম ওয়েভে মিউটু, ১০ম ওয়েভে রেকুয়াজা।", "Wave after wave. Pick a perk after each one. Bosses: Mewtwo on wave 5, Rayquaza on wave 10.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "quick" ? "on" : ""}`} onClick={() => setMode("quick")}>
+          <button type="button" className={`ab-mode ${mode === "quick" && !gym ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(false); }}>
             <b>{t("কুইক ব্যাটল ৩ভি৩", "Quick Battle 3v3")}</b>
             <span>{t("তিনটি পোকেমন বেছে নিন, লড়াইয়ের মাঝে বদলান। প্রত্যেকের নিজের HP; পড়ে গেলে আর ওঠে না। তিনটিই হারালে হার।", "Pick three Pokémon and switch between them mid-fight. Each keeps its own health; a downed one stays down. Knock out all three of theirs to win.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "quick" && gym ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(true); }}>
+            <b>{t("জিম চ্যালেঞ্জ", "Gym Challenge")}</b>
+            <span>{t("আটটি জিম লিডারকে হারিয়ে ব্যাজ জিতুন, তারপর চ্যাম্পিয়ন। প্রতিটি লড়াই ৩ভি৩, লিডারের নিজের টিম ও মাঠে।", "Beat eight gym leaders in order for their badges, then the champion. Each fight is a 3v3 on the leader's own team and arena.")}</span>
           </button>
           <button type="button" className={`ab-mode ${mode === "training" ? "on" : ""}`} onClick={() => setMode("training")}>
             <b>{t("ট্রেনিং গ্রাউন্ড", "Training Ground")}</b>
@@ -826,6 +844,35 @@ export function ArenaBrawl() {
                 </button>
               ))}
             </div>
+            {gym ? (
+              <div className="ab-opt">
+                <b>{t("জিম", "Gyms")} · {badges.filter((n) => n < 8).length}/8 {t("ব্যাজ", "badges")}</b>
+                <div className="ab-gyms" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 8 }}>
+                  {ALL_GYMS.map((g, gi) => {
+                    const open = gi < 8 ? gymOpen(gi, badges) : badges.filter((n) => n < 8).length >= 8;
+                    const won = badges.includes(gi);
+                    return (
+                      <button key={g.id} type="button" disabled={!open} className={`ab-chip ${gymSel === gi ? "on" : ""}`} onClick={() => { sfx.pick(); setGymSel(gi); }} style={{ textAlign: "left", padding: 8, borderColor: gymSel === gi ? g.colour : undefined, opacity: open ? 1 : 0.45 }}>
+                        <div style={{ fontSize: 22 }}>{open ? g.badge : "🔒"} {won ? "✅" : ""}</div>
+                        <b>{t(g.title[1], g.title[0])}</b>
+                        <small style={{ display: "block" }}>{t(g.name[1], g.name[0])} · {g.type}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const g = ALL_GYMS[gymSel]!;
+                  const open = gymSel < 8 ? gymOpen(gymSel, badges) : badges.filter((n) => n < 8).length >= 8;
+                  return (
+                    <small>
+                      {open ? <>“{t(g.line[1], g.line[0])}” — {t(g.name[1], g.name[0])}. {g.team.map((m) => speciesOf(m.species).name).join(", ")}.</> : t("আগের জিম জিতলে এটি খুলবে।", "Win the gym before it to open this one.")}
+                    </small>
+                  );
+                })()}
+              </div>
+            ) : null}
+            {!gym ? (
+            <>
             <div className="ab-opt">
               <b>{t("মাঠ", "Arena")}</b>
               <div className="ab-chips">
@@ -845,6 +892,8 @@ export function ArenaBrawl() {
               </div>
               <small>{level === "easy" ? t("দুর্বল ও ধীর শত্রু, কম ড্যামেজ, বদলায় না।", "Weaker, slower foes that hit softer and never swap.") : level === "normal" ? t("সমান সমান লড়াই।", "An even fight.") : t("শক্ত, চটপটে, পাল্টা ডজ করে ও আহত হলে বদলে নেয়।", "Tougher, quicker foes that dodge and pull back when hurt.")}</small>
             </div>
+            </>
+            ) : null}
           </div>
         ) : null}
         <RosterPicker pick={pick} onPick={(id) => { setPick(id); if (mode === "quick") setTeam((tm) => tm.map((x, i) => (i === slot ? id : x))); }} isLocked={(s) => (mode !== "training" && !unlocked(s.unlock)) || (mode === "quick" && team.some((x, i) => i !== slot && x === s.id))} />
@@ -934,7 +983,7 @@ export function ArenaBrawl() {
           <div style={{ fontSize: 12, opacity: 0.8 }}>
             {t("সেরা", "Best")}: {t("ওয়েভ", "wave")} {save.bestWave} · {t("স্কোর", "score")} {save.bestScore} · {t("রয়্যাল জয়", "royale wins")} {save.royaleWins}/{save.royalePlays}
           </div>
-          <div><button type="button" className="ab-btn" onClick={start}>{t("লড়াই শুরু", "Start the fight")}</button></div>
+          <div><button type="button" className="ab-btn" disabled={mode === "quick" && gym && !(gymSel < 8 ? gymOpen(gymSel, badges) : badges.filter((n) => n < 8).length >= 8)} onClick={start}>{mode === "quick" && gym ? t("জিমে লড়ুন", "Challenge the gym") : t("লড়াই শুরু", "Start the fight")}</button></div>
         </div>
       </div>
     );
@@ -1145,6 +1194,7 @@ export function ArenaBrawl() {
                 {rt.current.mode === "royale" ? (result.win ? t("চ্যাম্পিয়ন!", "Champion!") : `${t("স্থান", "Place")} #${result.place}`) : rt.current.mode === "quick" ? (result.win ? t("জয়!", "Victory!") : t("হেরে গেছেন", "Defeated")) : t("হেরে গেছেন", "Defeated")}
               </h2>
               {result.best ? <p style={{ color: "#ffd54a" }}>{t("নতুন সেরা স্কোর!", "New best score!")}</p> : null}
+              {gymWon !== null ? <p style={{ color: "#ffd54a" }}>{ALL_GYMS[gymWon]!.badge} {t("ব্যাজ জিতেছেন: ", "Badge earned: ")}{t(ALL_GYMS[gymWon]!.title[1], ALL_GYMS[gymWon]!.title[0])}</p> : null}
               <div className="ab-stats">
                 {rt.current.mode === "survival" ? <><span>{t("ওয়েভ", "Wave")}</span><b>{result.wave}</b></> : null}
                 {rt.current.mode === "quick" ? <><span>{t("বেঁচে আছে", "Pokémon left")}</span><b>{result.left}/3</b></> : null}
