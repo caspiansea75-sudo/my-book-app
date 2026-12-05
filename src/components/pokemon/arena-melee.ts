@@ -7,6 +7,7 @@
 import type { Fighter } from "@/lib/pokemon/arena-engine";
 import { TYPE_COLOR } from "@/lib/pokemon/shared";
 import { drawWings } from "./arena-wings";
+import { IDENT_IDS } from "./arena-ident";
 import { drawFlux, fluxBurst } from "./arena-flux";
 
 type Style = "claws" | "blade" | "xslash" | "wing" | "fist" | "jaws" | "kick" | "stomp" | "tail" | "ram" | "speed" | "lance" | "drill" | "bird" | "hammer" | "spin" | "phantom" | "flux";
@@ -216,8 +217,10 @@ export class MeleeFx {
       g.lineJoin = "round";
       const cx = f.x, cy = f.y - f.r * 0.3;
       const tipx = cx + Math.cos(e.ang) * f.r * 1.8, tipy = cy + Math.sin(e.ang) * f.r * 1.8;
-      if (e.style !== "flux" && e.style !== "wing") charge(g, e, cx, cy, f.r, p);
-      if (LUNGES.has(e.style)) ribbon(g, e, cx, cy, f.r, p);
+      // a move that already has its own trail and impact (arena-ident) keeps those alone: this layer adding a second streak on top read as a doubled effect
+      const own = IDENT_IDS.has(e.id);
+      if (!own && e.style !== "flux" && e.style !== "wing") charge(g, e, cx, cy, f.r, p);
+      if (!own && LUNGES.has(e.style)) ribbon(g, e, cx, cy, f.r, p);
       switch (e.style) {
         case "claws": claws(g, e, tipx, tipy, s, p, emit); break;
         case "blade": swing(g, e, cx, cy, f.r * 2.4, -1.35, 1.35, p, 15, emit, 0.5); break;
@@ -238,7 +241,7 @@ export class MeleeFx {
         case "bird": bird(g, e, cx, cy, s, p, emit); break;
         case "spin": spin(g, e, cx, cy, f.r, p, t, emit); break;
       }
-      if (e.ht !== undefined && e.style !== "flux" && e.style !== "wing") finisher(g, e, tipx, tipy, s, (t - e.ht) / 0.42, e.style === "stomp" || e.style === "hammer" || e.style === "ram" || e.style === "bird" || e.flav === "power" || e.flav === "star");
+      if (!own && e.ht !== undefined && e.style !== "flux" && e.style !== "wing") finisher(g, e, tipx, tipy, s, (t - e.ht) / 0.42, e.style === "stomp" || e.style === "hammer" || e.style === "ram" || e.style === "bird" || e.flav === "power" || e.flav === "star");
       g.restore();
       // the moment of contact throws a big burst of particles; a trail of sparks follows the whole move
       const at = HIT_AT[e.style];
@@ -249,7 +252,7 @@ export class MeleeFx {
         contact(e, tipx, tipy, s, big, emit);
         if (e.style === "flux") fluxBurst(emit, tipx, tipy, e.ang, s);
       }
-      if (p < at + 0.25) trailSparks(e, cx, cy, f.r, p, emit);
+      if (!own && p < at + 0.25) trailSparks(e, cx, cy, f.r, p, emit);
     }
   }
 }

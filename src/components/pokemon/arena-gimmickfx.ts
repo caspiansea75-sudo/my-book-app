@@ -6,6 +6,7 @@
  *   Awakening             golden flames licking up round the feet in a ring of fire
  * The transformation itself (the morph) is untouched; this is what the Pokémon looks like afterwards.
  */
+import { LOD } from "./arena-lod";
 type G = CanvasRenderingContext2D;
 type F = { id: number; x: number; y: number; r: number; dyna: number; gmax?: boolean; mega: number; awaken: number; tera?: { type: string } | null };
 
@@ -40,8 +41,8 @@ export function drawGimmickAura(g: G, f: F, t: number, typeColor: (ty: string) =
     g.globalAlpha = 0.7; floorRing(g, x, y + r * 0.85, r * 2.1, t, c1, 14, 1, 2.4);
     g.globalAlpha = 0.45; floorRing(g, x, y + r * 0.85, r * 1.5, t, c2, 8, -1, 1.6);
     g.globalCompositeOperation = "source-over";
-    for (let k = 0; k < 7; k++) {
-      const a = (k / 7) * TAU + t * 0.5 + off, px = x + Math.cos(a) * r * 1.55, py = y + r * 0.55 + Math.sin(a) * r * 0.5, pr = r * (0.55 + 0.12 * Math.sin(t * 2 + k));
+    for (let k = 0; k < (LOD > 0.6 ? 7 : 3); k++) {
+      const a = (k / (LOD > 0.6 ? 7 : 3)) * TAU + t * 0.5 + off, px = x + Math.cos(a) * r * 1.55, py = y + r * 0.55 + Math.sin(a) * r * 0.5, pr = r * (0.55 + 0.12 * Math.sin(t * 2 + k));
       const gr = g.createRadialGradient(px, py, 0, px, py, pr);
       gr.addColorStop(0, gm ? "rgba(90,30,120,0.55)" : "rgba(70,10,40,0.55)"); gr.addColorStop(1, "rgba(0,0,0,0)");
       g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(px, py, pr, 0, TAU); g.fill();
@@ -65,7 +66,7 @@ export function drawGimmickAura(g: G, f: F, t: number, typeColor: (ty: string) =
   if (f.tera) {
     const c = typeColor(f.tera.type);
     g.globalAlpha = 0.14; g.fillStyle = c;
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < (LOD > 0.6 ? 5 : 0); k++) {
       const a = -Math.PI / 2 + (k - 2) * 0.32 + Math.sin(t * 0.8 + k) * 0.05;
       g.beginPath(); g.moveTo(x, y - r * 0.6); g.lineTo(x + Math.cos(a - 0.07) * r * 4.2, y - r * 0.6 + Math.sin(a - 0.07) * r * 4.2); g.lineTo(x + Math.cos(a + 0.07) * r * 4.2, y - r * 0.6 + Math.sin(a + 0.07) * r * 4.2); g.closePath(); g.fill();
     }

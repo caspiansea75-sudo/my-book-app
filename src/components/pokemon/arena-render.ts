@@ -616,7 +616,7 @@ export class ArenaRenderer {
   /** Lay a flat world-sized picture onto the tilted floor, row by row. */
   /** The fine tile of detail for a stage as a pattern in arena units, or null on a slow device. */
   private detailPattern(g: CanvasRenderingContext2D, kind: StageKind): CanvasPattern | null {
-    if (this.q < 0.8 || !DETAIL_STRENGTH[kind]) return null; // the fine detail costs a blended fill for every row of the floor: first thing to go on a slow device
+    if (this.q < 0.8 || this.noDetail || !DETAIL_STRENGTH[kind]) return null; // the fine detail costs a blended fill for every row of the floor: first thing to go on a slow device
     if (this.detPat?.kind !== kind) {
       const pat = g.createPattern(detailTile(kind), "repeat");
       if (!pat) return null;
@@ -650,6 +650,26 @@ export class ArenaRenderer {
     const dAlpha = pat ? DETAIL_STRENGTH[this.stageNow] : 0;
     g.save();
     g.setTransform(this.scale, 0, 0, this.scale, 0, 0);
+    if (c === 0) {
+      // straight down: every row is drawn at the same scale, so the whole picture goes on in ONE call instead of hundreds of thin rows
+      const sk = this.scale;
+      const yTop = Math.round((SCR.CY + Z * s * (-ext.t - this.camY) + this.shy) * sk) / sk;
+      const yBot = Math.round((SCR.CY + Z * s * (H - ext.t - this.camY) + this.shy) * sk) / sk;
+      if (yBot - yTop > 0) {
+        g.drawImage(src, 0, 0, src.width, src.height, this.cx + (-ext.l - this.camX) * Z + this.shx, yTop, W * Z, yBot - yTop);
+        if (pat && dAlpha > 0.04) {
+          g.save();
+          g.globalCompositeOperation = "overlay";
+          g.globalAlpha = dAlpha;
+          g.transform(Z, 0, 0, Z * s, this.cx - this.camX * Z + this.shx, yTop + ext.t * Z * s);
+          g.fillStyle = pat;
+          g.fillRect(-ext.l, -ext.t, W, H);
+          g.restore();
+        }
+      }
+      g.restore();
+      return;
+    }
     for (let y = 0; y < H; y += step) {
       const yb = Math.min(H, y + step);
       const d0 = y - ext.t - this.camY, d1 = yb - ext.t - this.camY;
@@ -869,9 +889,14 @@ export class ArenaRenderer {
   /** whether the stands and wall are drawn in full detail. It only drops when quality is at its lowest and only comes back when it is at its highest, so the stands never flip back and forth. */
   private hi = true;
   private frameEma = 1 / 60;
+  /** set once the game has run below about 54 frames a second: the fine floor detail stays off after that */
+  private noDetail = false;
   private qAt = 0;
   resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1) * this.q;
+    // a phone or tablet draws at most 1.5 pixels per CSS pixel: its screen is small enough that the difference is hard to see, and it
+    // saves almost half the pixels the GPU has to fill every frame (the first thing a slow phone needs)
+    const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+    const dpr = Math.min(coarse ? 1.5 : 2, window.devicePixelRatio || 1) * this.q;
     const w = this.canvas.clientWidth || SCR.W;
     const h = this.canvas.clientHeight || w * (SCR.H / SCR.W);
     // the screen may be wider than the arena's 16:10 (a phone on its side, a monitor): the view then shows more, instead of black bars
@@ -2359,12 +2384,14 @@ export class ArenaRenderer {
     this.t += dtReal;
     this.dtr = dtReal;
     if (dtReal > 0 && dtReal < 0.5) {
-      this.frameEma += (dtReal - this.frameEma) * 0.02;
+      this.frameEma += (dtReal - this.frameEma) * 0.05;
       // Quality only ever steps DOWN, and only when the game is clearly slow for a good while. It never climbs back by itself: the old
       // down-then-up cycle made the ground go blurry, then sharp, then blurry again every few seconds.
-      if (this.t > 4 && this.t - this.qAt > 3 && !this.z && !this.tint && !this.clean) {
-        // below about 40 frames a second the picture gets a little smaller (down to half the pixels per side): choppy motion is worse than a softer picture
-        if (this.frameEma > 0.025 && this.q > 0.5) { this.q = Math.max(0.5, this.q - 0.12); this.qAt = this.t; this.resize(); }
+      if (this.t > 2 && this.t - this.qAt > 1.5 && !this.z && !this.tint && !this.clean) {
+        // below about 50 frames a second the picture gets a little smaller (down to 46% of the pixels per side): choppy motion is worse than a softer picture
+        if (this.frameEma > 0.0205 && this.q > 0.46) { this.q = Math.max(0.46, this.q - 0.12); this.qAt = this.t; this.resize(); }
+        // the fine floor detail (a blended fill for every row of the floor) is the first thing to go, and it stays off
+        if (this.frameEma > 0.0185) this.noDetail = true;
         if (this.q <= 0.7) this.hi = false;
       }
     }
@@ -4447,6 +4474,8 @@ export class ArenaRenderer {
   }
 
   /** One block of seating: a sloped slab of the stands with rows of people on it. `pts` are its four corners (nearer edge first), as x, y and height. */
+  /** Who sits where in each block of seating, worked out once (see drawStand). */
+  private crowdCache = new Map<string, { n: number; u: number[]; v: number[]; amp: number[]; ph: number[]; grp: number[]; hg: number[]; keys: string[]; bodies: number[][]; heads: number[][] }>();
   private drawStand(g: CanvasRenderingContext2D, pts: [number, number, number][], seed: number, tier: number, tiers: number, look: StandLook) {
     const P: { x: number; y: number; sc: number; d: number }[] = [];
     for (const [x, y, z] of pts) {
@@ -4472,22 +4501,60 @@ export class ArenaRenderer {
     // the people
     const R = this.hi ? 3 : 2;
     const C = Math.max(4, Math.round(Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1]) / 15));
+    // The people. Who sits where, and in what colour, never changes, so it is worked out once per block of seating; each frame only
+    // moves them (the bob) and draws them gathered by colour, one path per colour.
+    const ck = `${seed}|${R}|${C}|${tier}|${this.hi ? 1 : 0}|${look.sat}`;
+    let ppl = this.crowdCache.get(ck);
+    if (!ppl) {
+      const u: number[] = [], v: number[] = [], amp: number[] = [], ph: number[] = [], grp: number[] = [], hg: number[] = [];
+      const keys: string[] = [];
+      for (let r = 0; r < R; r++) {
+        for (let c = 0; c < C; c++) {
+          const h0 = hsh(seed + r * 13 + c * 3.1);
+          if (h0 < 0.07) continue; // an empty seat
+          const uu = (c + 0.5 + (r % 2) * 0.5) / (C + 0.5);
+          const hue = Math.round((((look.hues[Math.floor(h0 * 997) % look.hues.length]! + (h0 * 40 - 20) + 360) % 360)) / 8) * 8;
+          const key = `hsl(${hue} ${look.sat}% ${38 + Math.floor(h0 * 5) * 4}%)`;
+          let gi = keys.indexOf(key);
+          if (gi < 0) { gi = keys.length; keys.push(key); }
+          u.push(uu); v.push((r + 0.5) / R); amp.push(h0 > 0.5 ? 1 : 0.4); ph.push(uu * 9 + h0 * 6 + tier); grp.push(gi); hg.push(h0 > 0.5 ? 0 : 1);
+        }
+      }
+      ppl = { n: u.length, u, v, amp, ph, grp, hg, keys, bodies: keys.map(() => [] as number[]), heads: [[], []] as number[][] };
+      if (this.crowdCache.size > 400) this.crowdCache.clear();
+      this.crowdCache.set(ck, ppl);
+    }
     const t = this.t;
-    for (let r = 0; r < R; r++) {
-      const v = (r + 0.5) / R;
-      for (let c = 0; c < C; c++) {
-        const u = (c + 0.5 + (r % 2) * 0.5) / (C + 0.5);
-        const h0 = hsh(seed + r * 13 + c * 3.1);
-        if (h0 < 0.07) continue; // an empty seat
-        const ax = P[0]!.x + (P[1]!.x - P[0]!.x) * u, ay = P[0]!.y + (P[1]!.y - P[0]!.y) * u;
-        const bx = P[3]!.x + (P[2]!.x - P[3]!.x) * u, by = P[3]!.y + (P[2]!.y - P[3]!.y) * u;
-        const sc = (P[0]!.sc + P[2]!.sc) / 2;
-        const bob = Math.max(0, Math.sin(t * 4.2 + u * 9 + h0 * 6 + tier)) * 2.4 * sc * (h0 > 0.5 ? 1 : 0.4);
-        const x = ax + (bx - ax) * v, y = ay + (by - ay) * v - bob;
-        const hue = (look.hues[Math.floor(h0 * 997) % look.hues.length]! + (h0 * 40 - 20) + 360) % 360;
-        g.fillStyle = `hsl(${hue} ${look.sat}% ${38 + (h0 * 20)}%)`;
-        g.beginPath(); g.arc(x, y, 4.6 * sc, 0, Math.PI * 2); g.fill();
-        if (this.hi) { g.fillStyle = h0 > 0.5 ? "#e8c4a0" : "#b98760"; g.beginPath(); g.arc(x, y - 4.2 * sc, 2.5 * sc, 0, Math.PI * 2); g.fill(); }
+    const sc = (P[0]!.sc + P[2]!.sc) / 2;
+    for (const b of ppl.bodies) b.length = 0;
+    ppl.heads[0]!.length = 0; ppl.heads[1]!.length = 0;
+    const dxA = P[1]!.x - P[0]!.x, dyA = P[1]!.y - P[0]!.y, dxB = P[2]!.x - P[3]!.x, dyB = P[2]!.y - P[3]!.y;
+    for (let i = 0; i < ppl.n; i++) {
+      const uu = ppl.u[i]!, vv = ppl.v[i]!;
+      const ax = P[0]!.x + dxA * uu, ay = P[0]!.y + dyA * uu;
+      const bx = P[3]!.x + dxB * uu, by = P[3]!.y + dyB * uu;
+      const bob = Math.max(0, Math.sin(t * 4.2 + ppl.ph[i]!)) * 2.4 * sc * ppl.amp[i]!;
+      const x = ax + (bx - ax) * vv, y = ay + (by - ay) * vv - bob;
+      ppl.bodies[ppl.grp[i]!]!.push(x, y);
+      if (this.hi) ppl.heads[ppl.hg[i]!]!.push(x, y - 4.2 * sc);
+    }
+    const rBody = 4.6 * sc, rHead = 2.5 * sc;
+    for (let gi = 0; gi < ppl.keys.length; gi++) {
+      const a = ppl.bodies[gi]!;
+      if (!a.length) continue;
+      g.fillStyle = ppl.keys[gi]!;
+      g.beginPath();
+      for (let i = 0; i < a.length; i += 2) { g.moveTo(a[i]! + rBody, a[i + 1]!); g.arc(a[i]!, a[i + 1]!, rBody, 0, Math.PI * 2); }
+      g.fill();
+    }
+    if (this.hi) {
+      for (let hi = 0; hi < 2; hi++) {
+        const a = ppl.heads[hi]!;
+        if (!a.length) continue;
+        g.fillStyle = hi === 0 ? "#e8c4a0" : "#b98760";
+        g.beginPath();
+        for (let i = 0; i < a.length; i += 2) { g.moveTo(a[i]! + rHead, a[i + 1]!); g.arc(a[i]!, a[i + 1]!, rHead, 0, Math.PI * 2); }
+        g.fill();
       }
     }
     // a light rail along the front edge of the slab, and a shade at its back
@@ -5637,7 +5704,7 @@ export class ArenaRenderer {
     const L = Math.min(md.range ?? 260, 520) * 0.85;
     const ux = Math.cos(e.dir), uy = Math.sin(e.dir);
     const x2 = e.x + ux * L, y2 = e.y + uy * L;
-    this.scars.trench(e.x + ux * 30, e.y + uy * 30, x2, y2, e.type, md.kind === "bolt" ? 16 : 22);
+    // (the permanent trench is no longer carved here: it appeared instantly under the beam as a dark copy of its own shape)
     const n = Math.round(L / 14);
     for (let i = 0; i < n; i++) {
       const k = 0.1 + (i / n) * 0.9, px = e.x + ux * L * k + rnd(-10, 10), py = e.y + uy * L * k + rnd(-8, 8);

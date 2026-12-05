@@ -6,6 +6,7 @@
  * Each move picks its mix from its own id, so neighbours differ: ribbon count and direction, rune pattern, flare shape.
  * Nothing here keeps state; every function draws from the clock (t) and the move's id alone.
  */
+import { LOD } from "./arena-lod";
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const hs = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -43,7 +44,7 @@ export function runeDecal(g: G, R: number, t: number, col: string, light: string
 
 /** One ribbon winding along +x: a sine of width `amp`, thicker on the near half of each turn so it reads as going round the beam. */
 function ribbon(g: G, L: number, amp: number, t: number, ph: number, col: string, w: number, a: number, wave: number) {
-  const step = 9;
+  const step = LOD > 0.85 ? 9 : LOD > 0.6 ? 14 : 22;
   g.strokeStyle = col;
   for (let x = 0; x < L; x += step) {
     const k = x * wave - t * 9 + ph, y0 = Math.sin(k) * amp, y1 = Math.sin(k + step * wave) * amp, near = Math.cos(k) > 0;
@@ -71,13 +72,14 @@ export function drawBeamStack(g: G, id: string, L: number, W: number, a: number,
   const nR = 1 + (h % 3 === 0 ? 1 : 0), wave = 0.035 + (h % 5) * 0.006, amp = W * (1.5 + (h % 3) * 0.25);
   g.save();
   g.globalCompositeOperation = "lighter";
-  for (let i = 0; i < nR + 1; i++) ribbon(g, L, amp * (i ? 0.8 : 1), t * (h % 2 ? 1 : -1), (i / (nR + 1)) * TAU, i % 2 ? c2 : c1, Math.max(2, W * 0.1), a * 0.8, wave);
+  for (let i = 0; i < (LOD > 0.6 ? nR + 1 : 1); i++) ribbon(g, L, amp * (i ? 0.8 : 1), t * (h % 2 ? 1 : -1), (i / (nR + 1)) * TAU, i % 2 ? c2 : c1, Math.max(2, W * 0.1), a * 0.8, wave);
   g.fillStyle = c2;
-  for (let k = 0; k < 22; k++) {
+  const motes = Math.max(5, Math.round(22 * LOD));
+  for (let k = 0; k < motes; k++) {
     const d = (k * 41 + t * (120 + (k % 4) * 60)) % Math.max(60, L), q = (t * 1.2 + hs(k + h)) % 1, y = (hs(k * 3 + h) - 0.5) * W * 5 * (0.3 + q);
     g.globalAlpha = a * Math.sin(q * Math.PI) * 0.9; g.beginPath(); g.arc(d, y, 1.2 + hs(k) * 1.8, 0, TAU); g.fill();
   }
-  runeDecal(g, W * 2.6, t, c1, c2, h, a * 0.8);
+  if (LOD > 0.6) runeDecal(g, W * 2.6, t, c1, c2, h, a * 0.8);
   flare(g, L, 0, W * 2.4, t * 1.5, 4 + (h % 2) * 2, c1, a);
   for (let k = 0; k < 2; k++) {
     const q = (t * 1.6 + k * 0.5) % 1;
@@ -96,15 +98,16 @@ export function drawShotStack(g: G, id: string, col: string, t: number, R: numbe
   for (let w = 0; w < 2; w++) {
     g.strokeStyle = w ? "#ffffff" : col; g.lineWidth = w ? 1.4 : 3;
     g.beginPath();
-    for (let i = 0; i <= 28; i++) {
-      const q = i / 28, x = -q * len, y = Math.sin(q * TAU * turns * dir - t * 14 + w * Math.PI) * R * (0.4 + q * 0.7);
+    const NP = LOD > 0.85 ? 28 : 14;
+    for (let i = 0; i <= NP; i++) {
+      const q = i / NP, x = -q * len, y = Math.sin(q * TAU * turns * dir - t * 14 + w * Math.PI) * R * (0.4 + q * 0.7);
       g.globalAlpha = (1 - q) * 0.85;
       i ? g.lineTo(x, y) : g.moveTo(x, y);
     }
     g.stroke();
   }
   g.fillStyle = "#ffffff";
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < Math.max(3, Math.round(12 * LOD)); k++) {
     const q = (t * 1.8 + hs(k + h)) % 1;
     g.globalAlpha = (1 - q) * 0.9;
     g.beginPath(); g.arc(-q * len * 1.1, (hs(k * 7 + h) - 0.5) * R * 2.4, 1 + hs(k) * 1.6, 0, TAU); g.fill();
@@ -121,7 +124,7 @@ const idOf = (s: S) => (s.style.startsWith("aoe:") ? s.style.slice(4) : s.style)
 
 /** Floor part of the area stack: the rune decal, plus a swirl (vortex look) or shockwave rings (blast look). */
 export function stackFlat(g: G, s: S, p: StackSpec) {
-  if (SKIP.has(p.a)) return;
+  if (SKIP.has(p.a) || LOD < 0.45) return;
   const id = idOf(s), k = kindOf(id), u = Math.min(1, s.t / s.life);
   const fade = sm(0, 0.12, u) * (1 - sm(0.7, 1, u));
   if (fade <= 0.02) return;
@@ -148,7 +151,7 @@ export function stackFlat(g: G, s: S, p: StackSpec) {
 
 /** Upright part of the area stack: a light column, a void ringed with tendrils, or a rolling fireball. */
 export function stackItems(s: S, p: StackSpec, push: (x: number, y: number, dy: number, draw: (g: G) => void) => void) {
-  if (SKIP.has(p.a)) return;
+  if (SKIP.has(p.a) || LOD < 0.6) return;
   const id = idOf(s), k = kindOf(id), u = Math.min(1, s.t / s.life);
   const e = sm(0, 0.12, u) * (1 - sm(0.7, 1, u));
   if (e <= 0.02) return;

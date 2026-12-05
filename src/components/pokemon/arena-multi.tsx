@@ -172,6 +172,33 @@ export function ArenaMulti() {
   const roomId = room?.id ?? null;
   /** The room that came from the ranked queue (its result moves the rating). */
   const [rankedRoom, setRankedRoom] = useState<number | null>(null);
+  /** A ranked match starts by itself, with no tap, and a browser only allows full screen and landscape after a tap: so ask for one first. */
+  const [rankedGo, setRankedGo] = useState<number | null>(null);
+  const [gateLeft, setGateLeft] = useState(15);
+  const gate = !!room && room.status === "playing" && rankedRoom === room.id && rankedGo !== room.id;
+  useEffect(() => {
+    if (!gate) return;
+    setGateLeft(15);
+    const id = setInterval(() => setGateLeft((n) => n - 1), 1000);
+    return () => clearInterval(id);
+  }, [gate]);
+  useEffect(() => {
+    if (gate && gateLeft <= 0 && room) setRankedGo(room.id);
+  }, [gate, gateLeft, room]);
+  const enterRanked = async () => {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+    try {
+      if (!document.fullscreenElement) await (el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen?.());
+    } catch {
+      /* full screen refused */
+    }
+    try {
+      await (window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("landscape");
+    } catch {
+      /* this browser cannot lock the orientation */
+    }
+    if (room) setRankedGo(room.id);
+  };
 
   useEffect(() => setPickState(loadPick()), []);
   useEffect(() => setSquadState(loadSquad()), []);
@@ -279,7 +306,7 @@ export function ArenaMulti() {
     setRankedRoom(null);
     setRoom(null);
     setLobby(null);
-  }, [roomId]);
+  }, [roomId, rankedRoom]);
 
   // leaving the page leaves the room
   useEffect(() => {
@@ -288,6 +315,19 @@ export function ArenaMulti() {
       void arenaLeave({ data: { id: roomId } }).catch(() => undefined);
     };
   }, [roomId]);
+
+  if (room && gate) {
+    return (
+      <div className="ab-menu am" style={{ textAlign: "center", paddingTop: 40 }}>
+        <div className="am-head">
+          <h3>{t("প্রতিপক্ষ পাওয়া গেছে!", "Match found!")}</h3>
+          <p>{t("ট্যাপ করলে পুরো স্ক্রিন ও আড়াআড়ি মোডে লড়াই শুরু হবে।", "Tap to go full screen in landscape and start the fight.")}</p>
+        </div>
+        <button type="button" className="ab-btn" onClick={() => void enterRanked()}>{t("লড়াই শুরু", "Fight")} ({Math.max(0, gateLeft)})</button>
+        <div><button type="button" className="ab-btn ghost" onClick={leave}>{t("বেরিয়ে যান", "Leave")}</button></div>
+      </div>
+    );
+  }
 
   if (room?.status === "playing") {
     return (

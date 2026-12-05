@@ -6,6 +6,7 @@
  * It only pushes ordinary particles (ring, gring, glow, cross, streak, star, shard, arc, dot, spark), the same ones the rest of the
  * renderer uses, so it needs nothing extra to draw. `push` adds a particle; `col` is the move's type colour.
  */
+import { lodN } from "./arena-lod";
 type P = { kind: string; x: number; y: number; vx: number; vy: number; g: number; life: number; max: number; size: number; grow: number; color: string; rot?: number; vr?: number };
 type Push = (p: P) => void;
 
@@ -33,7 +34,7 @@ export function fancyHit(push: Push, id: string, col: string, x: number, y: numb
   const glow = (r: number, life: number, c: string) => push({ kind: "glow", x, y, vx: 0, vy: 0, g: 0, life, max: life, size: r * 0.4, grow: r / life, color: c });
   const cross = (s: number, life: number, c: string) => push({ kind: "cross", x, y, vx: 0, vy: 0, g: 0, life, max: life, size: s, grow: 0, color: c });
   const spray = (kind: string, n: number, v0: number, v1: number, life: number, size: number, cs: string[], spread = TAU, centre = ang, g = 0) => {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < lodN(n, 3); i++) {
       const a = centre + (spread >= TAU ? rnd(0, TAU) : rnd(-spread / 2, spread / 2)), v = rnd(v0, v1);
       push({ kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g, life: life * rnd(0.8, 1.2), max: life * 1.2, size: size * rnd(0.8, 1.25), grow: 0, color: cs[i % cs.length]!, rot: rnd(0, TAU), vr: rnd(-9, 9) });
     }
