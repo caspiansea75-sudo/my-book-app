@@ -12,33 +12,6 @@ export type TorPal = { dk: string; md: string; lt: string };
 /** Ids that should get a tornado as their area show. */
 export const TORNADO_RE = /storm|wind|twist|hurricane|gale|cyclone|tornado|whirl|tempest|sandsear|leafstorm|blizzard|squall|typhoon|vortex|spin/i;
 
-/** Floor part (flat coordinates, origin at the move's centre). */
-export function tornadoFlat(g: G, R: number, t: number, seed: number, p: TorPal, e: number) {
-  g.save();
-  const hg = g.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
-  hg.addColorStop(0, p.lt); hg.addColorStop(0.5, p.md); hg.addColorStop(1, "rgba(0,0,0,0)");
-  g.globalCompositeOperation = "lighter"; g.globalAlpha = e * 0.45; g.fillStyle = hg;
-  g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
-  g.globalCompositeOperation = "source-over"; g.lineCap = "round";
-  // dust arms spiralling in to the foot
-  const arms = LOD > 0.7 ? 4 : 2;
-  for (let a = 0; a < arms; a++) {
-    g.strokeStyle = p.dk; g.lineWidth = 5; g.globalAlpha = e * 0.35; g.beginPath();
-    for (let i = 0; i <= 18; i++) { const q = i / 18, an = q * 3.2 + a * (TAU / arms) - t * 4, rr = R * (0.95 - q * 0.8); const x = Math.cos(an) * rr, y = Math.sin(an) * rr; i ? g.lineTo(x, y) : g.moveTo(x, y); }
-    g.stroke();
-  }
-  // cracked shards lying round the rim, lifting off one by one
-  const n = Math.round(14 * Math.max(0.4, LOD));
-  for (let i = 0; i < n; i++) {
-    const an = (i / n) * TAU + hs(i + seed) * 0.4, rr = R * (0.62 + hs(i * 3 + seed) * 0.3), s = 3 + hs(i * 7 + seed) * 5, w = Math.sin(t * 2 + i) * 0.2;
-    g.save(); g.translate(Math.cos(an) * rr, Math.sin(an) * rr); g.rotate(an + w);
-    g.fillStyle = i % 3 ? p.dk : p.md; g.globalAlpha = e * 0.8;
-    g.beginPath(); g.moveTo(-s, -s * 0.5); g.lineTo(s * 1.2, -s * 0.2); g.lineTo(s * 0.4, s * 0.6); g.lineTo(-s * 0.8, s * 0.4); g.closePath(); g.fill();
-    g.restore();
-  }
-  g.restore();
-}
-
 type Sprite = HTMLCanvasElement | OffscreenCanvas;
 const mk = (w: number, h: number): Sprite => (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h }));
 const cache = new Map<string, Sprite>();
@@ -69,8 +42,8 @@ const puff = (col: string): Sprite => {
 const rgba = (hex: string, a: number) => { const n = parseInt(hex.replace("#", "").slice(0, 6), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
 /** Upright part, foot at (0,0). R is the ground radius of the move; the column is about 3.2R tall, slightly pinched at the waist. */
-export function tornadoUpright(g: G, R: number, t: number, seed: number, p: TorPal, e: number, u: number) {
-  const H = R * 3.2, grow = Math.min(1, u * 6);
+export function tornadoUpright(g: G, R: number, t: number, seed: number, p: TorPal, e: number, u: number, opt: { H?: number; noDebris?: boolean } = {}) {
+  const H = opt.H ?? R * 3.2, grow = Math.min(1, u * 6);
   const rad = (q: number) => R * (0.55 + 0.25 * Math.cos((q - 0.45) * 3.4) + 0.18 * q) * (0.7 + 0.3 * grow);
   const sway = (q: number) => Math.sin(t * 1.8 + q * 2.6 + seed) * R * 0.1 * q;
   const yAt = (q: number) => -q * H * grow;
@@ -87,19 +60,7 @@ export function tornadoUpright(g: G, R: number, t: number, seed: number, p: TorP
     g.drawImage(s as CanvasImageSource, -len / 2, -len * 0.16, len, len * 0.32);
     g.restore();
   };
-  const orbitDebris = (front: boolean) => {
-    const nD = Math.round(12 * Math.max(0.4, LOD));
-    g.globalCompositeOperation = "source-over";
-    for (let i = 0; i < nD; i++) {
-      const q = (i / nD + t * 0.16 * (0.6 + hs(i + seed))) % 1, an = t * (3 + hs(i) * 2) + i * 2.4, sn = Math.sin(an);
-      if ((sn > 0) !== front) continue;
-      const r = rad(q) * 1.12, x = Math.cos(an) * r + sway(q), y = yAt(q) + sn * r * 0.16, sz = (2 + hs(i * 5 + seed) * 4) * (front ? 1.2 : 0.8);
-      g.save(); g.translate(x, y); g.rotate(t * 5 + i); g.fillStyle = i % 3 ? p.dk : p.md; g.globalAlpha = e * (front ? 0.95 : 0.6);
-      g.beginPath(); g.moveTo(-sz, -sz * 0.6); g.lineTo(sz, -sz * 0.3); g.lineTo(sz * 0.5, sz * 0.7); g.lineTo(-sz * 0.7, sz * 0.4); g.closePath(); g.fill(); g.restore();
-    }
-  };
   g.save();
-  orbitDebris(false);
   // 1 contrast layer: dark blades behind, so the lit ones have something to stand against
   g.globalCompositeOperation = "source-over";
   for (let i = 0; i < Math.ceil(nB * 0.5); i++) stamp(dkS, i + 100, 1.8, 0.6, 2.2, null);
@@ -111,15 +72,36 @@ export function tornadoUpright(g: G, R: number, t: number, seed: number, p: TorP
   for (let i = 0; i < nB; i++) stamp(mdS, i, 1.7, 0.85, 2.6, null);
   // 4 highlights: fewer, hotter, thinner
   for (let i = 0; i < Math.ceil(nB * 0.4); i++) stamp(ltS, i + 50, 0.95, 0.95, 3.4, true);
-  // sparks
-  g.fillStyle = p.lt;
-  const nK = Math.round(14 * Math.max(0.3, LOD));
+  // soft motes shot up the funnel (blurred, never hard dots)
+  const pm = puff(rgba(p.lt, 0.9));
+  const nK = Math.round(12 * Math.max(0.3, LOD));
   for (let k = 0; k < nK; k++) {
-    const q = (t * 0.7 + hs(k + seed)) % 1, an = t * 6 + k * 1.9, r = rad(q) * 0.9;
-    g.globalAlpha = e * Math.sin(q * Math.PI); g.beginPath(); g.arc(Math.cos(an) * r + sway(q), yAt(q) + Math.sin(an) * r * 0.16, 1.2 + hs(k) * 1.4, 0, TAU); g.fill();
+    const q = (t * 0.7 + hs(k + seed)) % 1, an = t * 6 + k * 1.9, r = rad(q) * 0.9, sz = 6 + hs(k) * 8;
+    g.globalAlpha = e * Math.sin(q * Math.PI) * 0.8; g.drawImage(pm as CanvasImageSource, Math.cos(an) * r + sway(q) - sz / 2, yAt(q) + Math.sin(an) * r * 0.16 - sz / 2, sz, sz);
   }
   // foot: a bright swell of dust where it meets the ground
   g.globalAlpha = e * 0.6; const fr = R * 1.9; g.drawImage(pf as CanvasImageSource, -fr / 2, -fr * 0.18, fr, fr * 0.36);
-  orbitDebris(true);
   g.restore();
 }
+
+/** Soft floor for the storm: a wide glow with wisps of dust drifting round it. No outlines, plates or rings. Flat coordinates, centre at (0,0). */
+export function tornadoGround(g: G, R: number, t: number, seed: number, p: TorPal, e: number, add: boolean) {
+  g.save();
+  const pf = puff(rgba(p.md, 0.6)), sd = puff(rgba(p.dk, 0.7));
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = e * 0.5;
+  const dr = R * 2.1; g.drawImage(sd as CanvasImageSource, -dr / 2, -dr / 2, dr, dr);
+  g.globalCompositeOperation = add ? "lighter" : "source-over";
+  g.globalAlpha = e * 0.55; const gr = R * 1.5; g.drawImage(pf as CanvasImageSource, -gr / 2, -gr / 2, gr, gr);
+  const bl = blade(rgba(p.md, 0.8), rgba(p.lt, 0.8)), n = Math.round(10 * Math.max(0.4, LOD));
+  for (let i = 0; i < n; i++) {
+    const an = t * (1.6 + hs(i + seed) * 0.8) + (i / n) * TAU, rr = R * (0.35 + 0.6 * hs(i * 3 + seed)), len = R * (0.7 + hs(i * 5) * 0.6);
+    g.globalAlpha = e * 0.3; g.save(); g.translate(Math.cos(an) * rr, Math.sin(an) * rr); g.rotate(an + Math.PI / 2 - 0.5);
+    g.drawImage(bl as CanvasImageSource, -len / 2, -len * 0.22, len, len * 0.44); g.restore();
+  }
+  g.restore();
+}
+/** A thrown bit: a small soft blob of the storm's colour instead of a shard. */
+export function softBit(g: G, col: string, size: number) {
+  const q = puff(col), d = size * 4; g.drawImage(q as CanvasImageSource, -d / 2, -d / 2, d, d);
+}
+export const tornadoFlat = (g: G, R: number, t: number, seed: number, p: TorPal, e: number) => tornadoGround(g, R, t, seed, p, e, true);

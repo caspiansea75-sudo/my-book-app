@@ -8,6 +8,7 @@
  * All of it draws in absolute world coordinates (see `at` in the renderer).
  */
 import { fxBlur } from "./arena-lod";
+import { softBit, tornadoGround, tornadoUpright } from "./arena-tornado";
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const sm = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -30,64 +31,15 @@ export function vortexFlat(g: G, s: VSig) {
   const c = VORTEX[s.style]!;
   const u = Math.min(1, s.t / s.life), R = s.r * 1.05;
   const a = sm(0, 0.06, u) * (1 - sm(0.75, 1, u));
-  g.save(); g.translate(s.x, s.y); g.lineJoin = "round"; g.lineCap = "round";
-  if (c.ground === "plates") {
-    // layer 1: a disc of broken plates with the glow (or dark earth) showing between them
-    const gl = g.createRadialGradient(0, 0, 0, 0, 0, R);
-    gl.addColorStop(0, c.crack); gl.addColorStop(1, "rgba(0,0,0,0)");
-    g.globalAlpha = a * (c.add ? 0.5 : 0.25); g.fillStyle = gl; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.fill();
-    const rings = [[0.0, 1, 0.32], [0.32, 7, 0.66], [0.66, 12, 1.0]];
-    const grow = sm(0, 0.15, u);
-    rings.forEach(([r0, n, r1], ri) => {
-      for (let i = 0; i < (n as number); i++) {
-        const nn = n as number, a0 = (i / nn) * TAU + ri * 0.4 + hs(i + ri * 9 + s.seed) * 0.2, a1 = ((i + 1) / nn) * TAU + ri * 0.4;
-        const j = (k: number) => 0.9 + 0.2 * hs(k + s.seed + ri * 31 + i);
-        const ra = (r0 as number) * R * grow, rb = (r1 as number) * R * grow * j(1), gap = 0.03 + 0.01 * ri;
-        g.beginPath();
-        if (nn === 1) { for (let k = 0; k < 7; k++) { const aa = (k / 7) * TAU, rr = rb * 0.85 * j(k + 40); k ? g.lineTo(Math.cos(aa) * rr, Math.sin(aa) * rr * 0.9) : g.moveTo(Math.cos(aa) * rr, Math.sin(aa) * rr * 0.9); } g.closePath(); }
-        else {
-          const A0 = a0 + gap, A1 = a1 - gap;
-          g.moveTo(Math.cos(A0) * (ra + 2) , Math.sin(A0) * (ra + 2) * 0.9);
-          g.lineTo(Math.cos(A0 + 0.02) * rb, Math.sin(A0 + 0.02) * rb * 0.9);
-          g.lineTo(Math.cos((A0 + A1) / 2) * rb * j(3), Math.sin((A0 + A1) / 2) * rb * j(3) * 0.9);
-          g.lineTo(Math.cos(A1) * rb, Math.sin(A1) * rb * 0.9);
-          g.lineTo(Math.cos(A1) * (ra + 2), Math.sin(A1) * (ra + 2) * 0.9);
-          g.closePath();
-        }
-        const lift = hs(i + ri * 5 + s.seed) * 0.15;
-        g.globalAlpha = a * 0.95; g.fillStyle = c.plate; g.fill();
-        g.globalAlpha = a * (0.5 + lift); g.strokeStyle = c.crack; g.lineWidth = c.add ? 2.4 : 1.6;
-        if (c.add) { g.save(); g.globalCompositeOperation = "lighter"; g.stroke(); g.restore(); } else g.stroke();
-      }
-    });
-  } else if (c.ground === "ripples") {
-    for (let i = 0; i < 4; i++) {
-      const k = (u * 1.5 + i / 4) % 1;
-      g.globalAlpha = a * (1 - k) * 0.8; g.strokeStyle = i % 2 ? c.lt : c.md; g.lineWidth = 5 - k * 3;
-      g.beginPath(); g.ellipse(0, 0, R * (0.25 + k * 0.85), R * (0.25 + k * 0.85) * 0.9, 0, 0, TAU); g.stroke();
-    }
-    const wg = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.8);
-    wg.addColorStop(0, "rgba(20,70,150,.6)"); wg.addColorStop(1, "rgba(20,70,150,0)");
-    g.globalAlpha = a; g.fillStyle = wg; g.beginPath(); g.arc(0, 0, R * 0.8, 0, TAU); g.fill();
-  } else {
-    // wind streaks curling round the base
-    g.strokeStyle = c.lt;
-    for (let i = 0; i < 16; i++) {
-      const a0 = (i / 16) * TAU + s.t * 2.2 * (1 + hs(i) * 0.3), rr = R * (0.3 + 0.7 * hs(i + s.seed));
-      g.globalAlpha = a * 0.5; g.lineWidth = 2 + hs(i + 3) * 2;
-      g.beginPath(); g.arc(0, 0, rr, a0, a0 + 0.5 + hs(i + 7) * 0.6); g.stroke();
-    }
-  }
+  g.save(); g.translate(s.x, s.y);
+  tornadoGround(g, R, s.t, s.seed, { dk: c.dk, md: c.md, lt: c.lt }, a, c.add);
   g.restore();
 }
 
 function bit(g: G, kind: Cfg["bit"], size: number, c: Cfg, rot: number) {
-  g.rotate(rot);
-  if (kind === "ember") { g.globalCompositeOperation = "lighter"; g.fillStyle = c.lt; g.shadowColor = c.md; g.shadowBlur = fxBlur(8); g.beginPath(); g.moveTo(0, -size * 1.6); g.quadraticCurveTo(size, 0, 0, size); g.quadraticCurveTo(-size, 0, 0, -size * 1.6); g.fill(); }
-  else if (kind === "drop") { g.fillStyle = c.lt; g.beginPath(); g.moveTo(0, -size * 1.5); g.quadraticCurveTo(size, 0, 0, size * 0.8); g.quadraticCurveTo(-size, 0, 0, -size * 1.5); g.fill(); }
-  else if (kind === "leaf") { g.fillStyle = c.md; g.strokeStyle = c.dk; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -size * 1.8); g.quadraticCurveTo(size * 1.3, 0, 0, size * 1.8); g.quadraticCurveTo(-size * 1.3, 0, 0, -size * 1.8); g.fill(); g.stroke(); }
-  else if (kind === "grit") { g.fillStyle = c.dk; g.fillRect(-size * 0.6, -size * 0.6, size * 1.2, size * 1.2); }
-  else { g.fillStyle = c.core; g.globalAlpha *= 0.7; g.fillRect(-size * 1.2, -size * 0.3, size * 2.4, size * 0.6); }
+  void kind; void rot;
+  if (c.add) g.globalCompositeOperation = "lighter";
+  softBit(g, c.add ? "rgba(255,190,90,0.8)" : kind === "leaf" ? "rgba(150,230,100,0.7)" : kind === "drop" ? "rgba(190,235,255,0.7)" : "rgba(235,225,200,0.6)", size);
 }
 
 export function vortexItems(s: VSig, push: (x: number, y: number, dy: number, draw: (g: G) => void) => void) {
@@ -135,22 +87,9 @@ export function vortexItems(s: VSig, push: (x: number, y: number, dy: number, dr
       }
     }
   };
-  push(s.x, s.y, -0.6, (g) => { g.save(); g.translate(s.x, s.y); g.lineCap = "round"; ribbons(g, false); g.restore(); });
-  push(s.x, s.y, 0, (g) => {
-    g.save(); g.translate(s.x, s.y);
-    // the dark core funnel
-    g.beginPath(); g.moveTo(-rad(0) * 0.7, 0);
-    for (let i = 0; i <= 14; i++) { const k = i / 14; g.lineTo(-rad(k) * 0.8, -k * H); }
-    for (let i = 14; i >= 0; i--) { const k = i / 14; g.lineTo(rad(k) * 0.8, -k * H); }
-    g.closePath();
-    const fg = g.createLinearGradient(0, 0, 0, -H);
-    fg.addColorStop(0, `rgba(${c.glowSmoke ? "20,8,4" : c.smoke},.85)`); fg.addColorStop(1, `rgba(${c.glowSmoke ? "30,16,10" : c.smoke},.45)`);
-    g.globalAlpha = fade * 0.9; g.fillStyle = fg; g.fill();
-    // a hot glow from the base
-    if (c.add) { g.globalCompositeOperation = "lighter"; const hg = g.createRadialGradient(0, -8, 0, 0, -8, R * 0.6); hg.addColorStop(0, "rgba(255,200,90,.8)"); hg.addColorStop(1, "rgba(255,70,10,0)"); g.globalAlpha = fade * grow; g.fillStyle = hg; g.beginPath(); g.ellipse(0, -8, R * 0.6, R * 0.3, 0, 0, TAU); g.fill(); }
-    g.restore();
-  });
-  push(s.x, s.y, 0.6, (g) => { g.save(); g.translate(s.x, s.y); g.lineCap = "round"; ribbons(g, true); g.restore(); });
+  // the funnel: layered soft blades (dark contrast layer, glow, base layer, highlights) in the move's colours; the cloud, blast and thrown bits below stay
+  void ribbons;
+  push(s.x, s.y, 0, (g) => { g.save(); g.translate(s.x, s.y); tornadoUpright(g, R * 0.95, s.t, s.seed, { dk: c.dk, md: c.md, lt: c.lt }, fade * grow, u, { H: H * 1.05, noDebris: true }); g.restore(); });
 
   // layer 5: the cloud riding on top, billowing and lit from below
   push(s.x, s.y, 0.7, (g) => {
@@ -158,11 +97,10 @@ export function vortexItems(s: VSig, push: (x: number, y: number, dy: number, dr
     const ca = fade * sm(0.08, 0.3, u);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * TAU + s.t * 0.35, d = R * (0.2 + 0.45 * hs(i + s.seed)), px = Math.cos(a) * d, py = Math.sin(a) * d * 0.35 - hs(i + 9) * R * 0.3 + Math.sin(s.t * 1.5 + i) * 3;
-      const rr = R * (0.28 + 0.16 * hs(i + 4)) * (0.8 + 0.2 * Math.sin(s.t + i));
+      const rr = R * (0.4 + 0.22 * hs(i + 4)) * (0.8 + 0.2 * Math.sin(s.t + i));
       const sg = g.createRadialGradient(px, py - rr * 0.2, rr * 0.1, px, py, rr);
-      sg.addColorStop(0, `rgba(${c.smoke},.9)`); sg.addColorStop(0.7, `rgba(${c.smoke},.6)`); sg.addColorStop(1, `rgba(${c.smoke},0)`);
+      sg.addColorStop(0, `rgba(${c.smoke},.55)`); sg.addColorStop(0.45, `rgba(${c.smoke},.28)`); sg.addColorStop(1, `rgba(${c.smoke},0)`);
       g.globalAlpha = ca; g.fillStyle = sg; g.beginPath(); g.arc(px, py, rr, 0, TAU); g.fill();
-      if (c.glowSmoke) { g.globalCompositeOperation = "lighter"; g.globalAlpha = ca * 0.22; g.fillStyle = c.md; g.beginPath(); g.ellipse(px, py + rr * 0.55, rr * 0.7, rr * 0.22, 0, 0, TAU); g.fill(); g.globalCompositeOperation = "source-over"; }
     }
     g.restore();
   });
