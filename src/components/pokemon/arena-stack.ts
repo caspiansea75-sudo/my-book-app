@@ -7,6 +7,7 @@
  * Nothing here keeps state; every function draws from the clock (t) and the move's id alone.
  */
 import { LOD } from "./arena-lod";
+import { TORNADO_RE, tornadoFlat, tornadoUpright } from "./arena-tornado";
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const hs = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -119,7 +120,7 @@ export function drawShotStack(g: G, id: string, col: string, t: number, R: numbe
 export type StackSpec = { a: string; dk: string; md: string; lt: string };
 type S = { x: number; y: number; r: number; t: number; life: number; seed: number; style: string };
 const SKIP = new Set(["fists", "slash", "spin"]);
-const kindOf = (id: string) => hid(id) % 4;
+const kindOf = (id: string) => (TORNADO_RE.test(id) ? 4 : hid(id) % 4);
 const idOf = (s: S) => (s.style.startsWith("aoe:") ? s.style.slice(4) : s.style);
 
 /** Floor part of the area stack: the rune decal, plus a swirl (vortex look) or shockwave rings (blast look). */
@@ -139,6 +140,8 @@ export function stackFlat(g: G, s: S, p: StackSpec) {
       for (let i = 0; i <= 26; i++) { const q = i / 26, a = q * 3.6 + arm * (TAU / 3) - s.t * 3, rr = R * 0.7 * (1 - q * 0.9); i ? g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); }
       g.stroke();
     }
+  } else if (k === 4) {
+    tornadoFlat(g, R, s.t, s.seed, p, fade);
   } else if (k === 2) {
     for (let w = 0; w < 2; w++) {
       const q = sm(0, 0.5, u) * (w ? 0.7 : 1), rr = R * (0.2 + q * 0.95);
@@ -156,7 +159,9 @@ export function stackItems(s: S, p: StackSpec, push: (x: number, y: number, dy: 
   const e = sm(0, 0.12, u) * (1 - sm(0.7, 1, u));
   if (e <= 0.02) return;
   const R = s.r, x = s.x, y = s.y;
-  if (k === 0) {
+  if (k === 4) {
+    push(x, y, 0, (g) => { g.save(); g.translate(x, y); tornadoUpright(g, R, s.t, s.seed, p, e, u); g.restore(); });
+  } else if (k === 0) {
     push(x, y, 0, (g) => {
       g.save(); g.globalCompositeOperation = "lighter"; g.translate(x, y);
       const H = R * 3.6, w = R * 0.22 * (0.6 + 0.4 * sm(0, 0.3, u));
