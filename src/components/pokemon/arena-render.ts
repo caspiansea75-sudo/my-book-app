@@ -5704,7 +5704,9 @@ export class ArenaRenderer {
     const L = Math.min(md.range ?? 260, 520) * 0.85;
     const ux = Math.cos(e.dir), uy = Math.sin(e.dir);
     const x2 = e.x + ux * L, y2 = e.y + uy * L;
-    // (the permanent trench is no longer carved here: it appeared instantly under the beam as a dark copy of its own shape)
+    // the mark on the ground is left as the beam fades (not while it is on screen): drawn instantly it looked like a dark copy of the beam itself
+    const tt = md.type, big = tt === "Rock" || tt === "Steel" ? 17 : 13;
+    setTimeout(() => { try { this.scars.trench(e.x + ux * 24, e.y + uy * 24 + 6, x2, y2 + 6, tt, big); this.scars.crater(x2, y2 + 6, 14, tt); } catch { /* renderer already torn down */ } }, 480);
     const n = Math.round(L / 14);
     for (let i = 0; i < n; i++) {
       const k = 0.1 + (i / n) * 0.9, px = e.x + ux * L * k + rnd(-10, 10), py = e.y + uy * L * k + rnd(-8, 8);
