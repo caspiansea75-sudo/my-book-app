@@ -16,7 +16,7 @@ type Sprite = HTMLCanvasElement | OffscreenCanvas;
 const mk = (w: number, h: number): Sprite => (typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h }));
 const cache = new Map<string, Sprite>();
 /** A soft pointed blade (like a blurred leaf of wind): clear tips, bright middle. Drawn once per colour, then stamped. */
-function blade(col: string, core: string): Sprite {
+export function blade(col: string, core: string): Sprite {
   const k = col + core; let c = cache.get(k); if (c) return c;
   const W = 128, H = 40; c = mk(W, H); const x = c.getContext("2d") as G;
   const leaf = (sx: number, sy: number) => {
@@ -33,13 +33,13 @@ function blade(col: string, core: string): Sprite {
   x.fillStyle = g2; x.globalAlpha = 0.9; leaf(1, 0.5); x.fill();
   cache.set(k, c); return c;
 }
-const puff = (col: string): Sprite => {
+export const puff = (col: string): Sprite => {
   const k = "p" + col; let c = cache.get(k); if (c) return c;
   c = mk(96, 96); const x = c.getContext("2d") as G, gr = x.createRadialGradient(48, 48, 0, 48, 48, 48);
   gr.addColorStop(0, col); gr.addColorStop(0.5, col.replace(/[\d.]+\)$/, "0.35)")); gr.addColorStop(1, "rgba(0,0,0,0)");
   x.fillStyle = gr; x.fillRect(0, 0, 96, 96); cache.set(k, c); return c;
 };
-const rgba = (hex: string, a: number) => { const n = parseInt(hex.replace("#", "").slice(0, 6), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+export const rgba = (hex: string, a: number) => { const n = parseInt(hex.replace("#", "").slice(0, 6), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
 
 /** Upright part, foot at (0,0). R is the ground radius of the move; the column is about 3.2R tall, slightly pinched at the waist. */
 export function tornadoUpright(g: G, R: number, t: number, seed: number, p: TorPal, e: number, u: number, opt: { H?: number; noDebris?: boolean } = {}) {

@@ -21,6 +21,7 @@ export const VORTEX: Record<string, Cfg> = {
   waterspout: { dk: "#0d3a80", md: "#2f86e0", lt: "#9fdcff", core: "#ffffff", add: false, ground: "ripples", plate: "#1a4a8a", crack: "#bff0ff", smoke: "205,228,242", glowSmoke: false, bit: "drop" },
   hurricane: { dk: "#6a7a92", md: "#b4c2d8", lt: "#e8f0fa", core: "#ffffff", add: false, ground: "gusts", plate: "#5a6678", crack: "#ffffff", smoke: "210,216,228", glowSmoke: false, bit: "dust" },
   leafstorm: { dk: "#1c5a1f", md: "#4fb83a", lt: "#b8f07a", core: "#f4ffd8", add: false, ground: "plates", plate: "#33281c", crack: "#7ad85a", smoke: "66,96,56", glowSmoke: false, bit: "leaf" },
+  bleakwind: { dk: "#5a7ea8", md: "#bfe6ff", lt: "#f2fbff", core: "#ffffff", add: false, ground: "gusts", plate: "#4a6a8a", crack: "#ffffff", smoke: "205,225,242", glowSmoke: false, bit: "dust" },
   sandstorm: { dk: "#7a5a2c", md: "#c89a50", lt: "#ecd29a", core: "#fff2cc", add: false, ground: "plates", plate: "#5a4026", crack: "#e0b878", smoke: "150,120,82", glowSmoke: false, bit: "grit" },
 };
 export const isVortex = (st: string) => st in VORTEX;

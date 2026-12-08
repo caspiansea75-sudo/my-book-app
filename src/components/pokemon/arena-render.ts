@@ -40,6 +40,7 @@ import { ARENA, DIVE_DASH, VANISH_DASH, moveOf, type Ev, type Fighter, type Proj
 import { drawRigged, newRig, personaOf, stepRig, type Persona, type RigOpts, type RigState } from "@/components/pokemon/arena-rig";
 import { drawHazard } from "@/components/pokemon/arena-hazard";
 import { organic, sigil, smooth as smoothPath } from "@/components/pokemon/arena-shape";
+import { windShot } from "@/components/pokemon/arena-wind";
 import { SIG_MOVES, isTall, newSig, sigFlat, sigItems, type Sig } from "@/components/pokemon/arena-sigfx";
 import { blob, drawArenaFx, drawFoam, drawHole, drawLavaPit, drawLightning, drawObstacle, drawPool, drawShot, stageBackground } from "@/components/pokemon/arena-art";
 import { FIELDS, ITEMS, MOVES, isPhysical, moveReach, type MoveDef } from "@/lib/pokemon/arena-data";
@@ -221,7 +222,7 @@ const STY_STAR = new Set(["dracometeor", "cosmicrequiem", "futuresight", "doomde
 const STY_SOLAR = new Set(["eruption", "blastburn", "fusionflare", "blueflare"]);
 const STY_CASCADE = new Set(["waterspout", "gmaxcannonade", "gmaxfoamburst"]);
 /** Moves whose blast is drawn as a ribbon tornado. */
-const STY_TORNADO = new Set(["whirlwind", "hurricane", "gmaxwindrage"]);
+const STY_TORNADO = new Set(["hurricane", "gmaxwindrage"]);
 /** Blade-like shots drawn as a smooth glowing crescent (not a ball): colours are [edge, body]. */
 const SLASH_SHOTS: Record<string, [string, string]> = { airslash: ["#ffffff", "#9fd4ff"], psychocut: ["#ffe6fa", "#ff6ac8"] };
 
@@ -6335,6 +6336,7 @@ export class ArenaRenderer {
     // streams (Hydro Pump, Flamethrower, Ice Beam...) are drawn as one continuous jet from the mouth, not as separate dots
     const streams = new Map<number, Proj[]>();
     for (const p of S.projs) {
+      if (p.mv === "thousandarrows") continue; // its volley falls from the sky at the target instead (arena-wind.ts)
       if (p.beam) {
         const l = streams.get(p.owner) ?? [];
         l.push(p);
@@ -6387,26 +6389,9 @@ export class ArenaRenderer {
           g.save();
           g.translate(p.x, cy);
           g.rotate(ang);
-          const tr = g.createLinearGradient(-R * 3, 0, 0, 0);
-          tr.addColorStop(0, "rgba(255,255,255,0)"); tr.addColorStop(1, cb);
-          g.globalAlpha = 0.35; g.fillStyle = tr;
-          g.beginPath(); g.moveTo(-R * 3, 0); g.lineTo(0, -R * 0.7); g.lineTo(0, R * 0.7); g.closePath(); g.fill();
-          g.globalAlpha = 1; g.lineCap = "round";
-          const spin = this.t * 14 + p.id;
-          for (let a = 0; a < 3; a++) {
-            const a0 = spin + (a * Math.PI * 2) / 3;
-            g.beginPath();
-            for (let i = 0; i <= 14; i++) {
-              const u = i / 14, r = R * (0.15 + 0.85 * u), th = a0 + u * 2.4;
-              const x = Math.cos(th) * r * 1.15, y = Math.sin(th) * r * 0.8;
-              i ? g.lineTo(x, y) : g.moveTo(x, y);
-            }
-            g.strokeStyle = cb; g.lineWidth = R * 0.2; g.globalAlpha = 0.75; g.stroke();
-            g.strokeStyle = ce; g.lineWidth = R * 0.07; g.globalAlpha = 1; g.stroke();
-          }
+          windShot(g, R, this.t, p.id, ce, cb);
           g.restore();
         }, "p", this.v3 ? 32 : 0);
-        if (Math.random() < 0.7) this.parts.push({ kind: "dot", x: p.x - Math.cos(ang) * R + rnd(-5, 5), y: p.y - (this.v3 ? 0 : up) - Math.sin(ang) * R + rnd(-5, 5), vx: -Math.cos(ang) * 80 + rnd(-40, 40), vy: -Math.sin(ang) * 80 + rnd(-40, 40), g: 0, life: rnd(0.25, 0.45), max: 0.45, size: rnd(1.6, 3), grow: 0, color: ce, rot: 0, vr: 0 });
         continue;
       }
       if (SLASH_SHOTS[p.mv]) {
