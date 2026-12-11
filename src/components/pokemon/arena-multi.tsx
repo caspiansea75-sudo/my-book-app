@@ -5,6 +5,8 @@ import { pmdEnabled, pmdSetEnabled } from "@/components/pokemon/arena-pmd";
 import { sfx } from "@/components/pokemon/arena-sfx";
 import { MusicControl } from "@/components/pokemon/arena-music-control";
 import { aimHandlers, currentAim } from "@/components/pokemon/aim-pad";
+import { createPad } from "@/components/pokemon/arena-gamepad";
+import { ArenaManual } from "@/components/pokemon/arena-manual";
 import { RankedPanel } from "@/components/pokemon/arena-ranked";
 import { rankedDone, rankedReport, type RankedResult } from "@/lib/arena-ranked-api";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
@@ -605,6 +607,9 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
   useEffect(() => setTiltState(readTilt()), []);
   const [view, setViewState] = useState<View>("top");
   useEffect(() => setViewState(readView()), []);
+  const [manual, setManual] = useState(false);
+  const [padName, setPadName] = useState("");
+  const [padNote, setPadNote] = useState(false);
   const [pmdOn, setPmdOn] = useState(true);
   useEffect(() => setPmdOn(pmdEnabled()), []);
   const togglePmd = () => { const n = !pmdOn; pmdSetEnabled(n); setPmdOn(n); };
@@ -631,6 +636,9 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
     setViewState(next);
     try { localStorage.setItem("arena-brawl-view", next); } catch { /* storage unavailable */ }
   }, []);
+
+  const cycleViewRef = useRef<() => void>(() => {});
+  cycleViewRef.current = () => cycleView();
 
   const setZoom = useCallback((z: number) => {
     const v = Math.max(0.8, Math.min(2.2, Math.round(z * 100) / 100));
@@ -814,7 +822,24 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
       me.x = pred.x; me.y = pred.y; me.mvx = pred.mvx; me.mvy = pred.mvy;
     };
 
+    // a game controller, if one is connected (see arena-gamepad.ts); online there is no pause, Start opens the controls page
+    const pad = createPad(c as any, {
+      paused: () => false,
+      togglePause: () => setManual((v) => !v),
+      cycleView: () => cycleViewRef.current(),
+      canSwap: () => !!quick,
+      swap: (i) => {
+        c.swapQ = i;
+      },
+      connected: (name) => {
+        setPadName(name);
+        setPadNote(true);
+        window.setTimeout(() => setPadNote(false), 3500);
+      },
+    });
+
     const build = (): Input => {
+      pad.poll();
       const k = c.keys;
       // in the views from behind / through the eyes, the arrow keys turn the camera instead of stepping sideways
       const eyes = R.getView() !== "top";
@@ -1130,6 +1155,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
     if (stage.current) ro.observe(stage.current);
     return () => {
       dead = true;
+      pad.dispose();
       cancelAnimationFrame(raf);
       ro.disconnect();
       p2p.close();
@@ -1242,6 +1268,12 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
           onPointerLeave={(e) => { if (e.pointerType === "mouse") { ctl.current.mouse = false; ctl.current.aim = null; ctl.current.mfx = -1; } }}
         >
           <canvas ref={canvas} />
+          <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
+          {padNote ? (
+            <div role="status" style={{ position: "absolute", left: "50%", top: 12, transform: "translateX(-50%)", zIndex: 30, padding: "8px 16px", borderRadius: 999, background: "rgba(12,16,22,.85)", border: "1px solid rgba(201,176,138,.5)", color: "#e6ddd0", fontSize: 13, pointerEvents: "none" }}>
+              {t("কন্ট্রোলার সংযুক্ত: ", "Controller connected: ")}{padName}
+            </div>
+          ) : null}
         </div>
 
         {hud ? (
@@ -1285,6 +1317,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
               </div>
             ) : null}
             <div className="ab-tools">
+              <button type="button" className="ab-ic tilt" onClick={() => setManual(true)} aria-label="Controls" title="Start">?</button>
               <button type="button" className="ab-ic tilt" onClick={() => cycleView()} aria-label="View: top-down / third person / first person" title="V">{view === "top" ? "Top" : view === "third" ? "3rd" : "1st"}</button>
               {view === "top" ? <button type="button" className="ab-ic tilt" onClick={() => cycleTilt()} aria-label="Camera angle" title="T">{tilt}°</button> : null}
               <button type="button" className="ab-ic tilt" onClick={togglePmd} aria-label="Sprites: PMD / SDN (Showdown)" title="Switch sprites">{pmdOn ? "PMD" : "SDN"}</button>

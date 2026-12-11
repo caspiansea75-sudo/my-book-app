@@ -5,6 +5,8 @@ import { pmdEnabled, pmdSetEnabled } from "@/components/pokemon/arena-pmd";
 import { sfx } from "@/components/pokemon/arena-sfx";
 import { MusicControl } from "@/components/pokemon/arena-music-control";
 import { aimHandlers, currentAim, type AimCtl } from "@/components/pokemon/aim-pad";
+import { createPad } from "@/components/pokemon/arena-gamepad";
+import { ArenaManual } from "@/components/pokemon/arena-manual";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
 import { MovePicker, loadMoves, saveMoves } from "@/components/pokemon/move-picker";
 import { TrainPanel, type TrainHud } from "@/components/pokemon/arena-train";
@@ -113,6 +115,11 @@ export function ArenaBrawl() {
   const [save, setSave] = useState<Save>({ bestWave: 0, bestScore: 0, royaleWins: 0, royalePlays: 0 });
   const [hud, setHud] = useState<Hud | null>(null);
   const [paused, setPaused] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [padName, setPadName] = useState("");
+  const [padNote, setPadNote] = useState(false);
+  /** What the controller code needs from the parts of this component that are defined further down. */
+  const padHk = useRef<{ togglePause: () => void; cycleView: () => void }>({ togglePause: () => {}, cycleView: () => {} });
   const [photo, setPhoto] = useState(false);
   const [muted, setMuted] = useState(false);
   const [zoom, setZoomState] = useState(ZOOM0);
@@ -421,6 +428,21 @@ export function ArenaBrawl() {
     r.R.setView(readView());
     r.R.resize();
     r.last = performance.now();
+    // a game controller, if one is connected (see arena-gamepad.ts for the layout)
+    const pad = createPad(r, {
+      paused: () => r.paused,
+      togglePause: () => padHk.current.togglePause(),
+      cycleView: () => padHk.current.cycleView(),
+      canSwap: () => r.S?.mode === "quick",
+      swap: (i) => {
+        r.swapQ = i;
+      },
+      connected: (name) => {
+        setPadName(name);
+        setPadNote(true);
+        window.setTimeout(() => setPadNote(false), 3500);
+      },
+    });
 
     const build = (): Input => {
       const k = r.keys;
@@ -459,6 +481,7 @@ export function ArenaBrawl() {
       const dt = Math.min(0.05, rawDt);
       r.last = now;
       const rend = r.R!;
+      pad.poll();
       if (rend.getView() !== "top") {
         r.yaw = rend.getYaw();
         // turning by hand: arrow keys, or the mouse at the edge of the screen
@@ -595,7 +618,10 @@ export function ArenaBrawl() {
     };
     r.endT = 0;
     r.raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(r.raf);
+    return () => {
+      cancelAnimationFrame(r.raf);
+      pad.dispose();
+    };
   }, [screen, onEvents, finish]);
 
   /* ------------------------------------------------------------- input */
@@ -793,9 +819,15 @@ export function ArenaBrawl() {
 
   /* ---------------------------------------------------------------- menu */
 
+  padHk.current = { togglePause: () => setPausedBoth(!rt.current.paused), cycleView };
+
   if (!inGame) {
     return (
       <div className="ab-menu">
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+          <button type="button" className="ab-btn ghost" onClick={() => setManual(true)}>{t("নির্দেশিকা ও কন্ট্রোল", "How to play & controls")}</button>
+        </div>
+        <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
         <div className="ab-modes">
           <button type="button" className={`ab-mode ${mode === "survival" ? "on" : ""}`} onClick={() => setMode("survival")}>
             <b>{t("সারভাইভাল", "Survival")}</b>
@@ -1154,12 +1186,19 @@ export function ArenaBrawl() {
           </div>
         ) : null}
 
+        <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
+        {padNote && screen === "play" ? (
+          <div role="status" style={{ position: "absolute", left: "50%", top: 12, transform: "translateX(-50%)", zIndex: 30, padding: "8px 16px", borderRadius: 999, background: "rgba(12,16,22,.85)", border: "1px solid rgba(201,176,138,.5)", color: "#e6ddd0", fontSize: 13, pointerEvents: "none" }}>
+            {t("কন্ট্রোলার সংযুক্ত: ", "Controller connected: ")}{padName}
+          </div>
+        ) : null}
         {paused && screen === "play" ? (
           <div className="ab-ov">
             <div>
               <h2>{t("বিরতি", "Paused")}</h2>
               <div className="ab-row">
                 <button type="button" className="ab-btn" onClick={() => setPausedBoth(false)}>{t("চালিয়ে যান", "Resume")}</button>
+                <button type="button" className="ab-btn ghost" onClick={() => setManual(true)}>{t("নির্দেশিকা", "Controls")}</button>
                 <button type="button" className="ab-btn ghost" onClick={() => { cancelAnimationFrame(rt.current.raf); exitFs(); setScreen("menu"); }}>{t("মেনু", "Menu")}</button>
               </div>
             </div>
