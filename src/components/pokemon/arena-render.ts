@@ -2691,14 +2691,14 @@ export class ArenaRenderer {
       const corners: [number, number][] = [[INS, INS], [ARENA.W - INS, INS], [ARENA.W - INS, ARENA.H - INS], [INS, ARENA.H - INS]];
       // the stands: rings of seating rising away from the pitch, lowest tier at the wall, highest at the back
       {
-        const T = this.q > 0.5 ? 6 : 4;
+        const T = this.hi ? 4 : 3; // was 6 / 4 tiers: the stands were the heaviest part of the scene
         const look = STAND_LOOK[S.stage] ?? STAND_LOOK.grass!;
         const ring = (tier: number) => { const o = 22 + tier * (400 / 6), z = 44 + tier * (300 / 6); return { o, z, c: [[INS - o, INS - o], [ARENA.W - INS + o, INS - o], [ARENA.W - INS + o, ARENA.H - INS + o], [INS - o, ARENA.H - INS + o]] as [number, number][] }; };
         for (let t = 0; t < T; t++) {
           const r0 = ring(t * (6 / T)), r1 = ring((t + 1) * (6 / T));
           for (let e = 0; e < 4; e++) {
             const a0 = r0.c[e]!, b0 = r0.c[(e + 1) % 4]!, a1 = r1.c[e]!, b1 = r1.c[(e + 1) % 4]!;
-            const n = Math.ceil(Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) / 120);
+            const n = Math.ceil(Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) / 200);
             for (let i = 0; i < n; i++) {
               const u0 = i / n, u1 = (i + 1) / n;
               const L = (p: [number, number], q: [number, number], u: number, z: number): [number, number, number] => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, z];
@@ -4501,8 +4501,8 @@ export class ArenaRenderer {
     g.closePath();
     g.fill();
     // the people
-    const R = this.hi ? 3 : 2;
-    const C = Math.max(4, Math.round(Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1]) / 15));
+    const R = this.hi ? 2 : 1;
+    const C = Math.max(4, Math.round(Math.hypot(pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1]) / 24));
     // The people. Who sits where, and in what colour, never changes, so it is worked out once per block of seating; each frame only
     // moves them (the bob) and draws them gathered by colour, one path per colour.
     const ck = `${seed}|${R}|${C}|${tier}|${this.hi ? 1 : 0}|${look.sat}`;
@@ -4562,9 +4562,8 @@ export class ArenaRenderer {
     // a light rail along the front edge of the slab, and a shade at its back
     g.strokeStyle = "rgba(220,228,245,.35)"; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(P[0]!.x, P[0]!.y); g.lineTo(P[1]!.x, P[1]!.y); g.stroke();
-    const sh = g.createLinearGradient(0, (P[0]!.y + P[1]!.y) / 2, 0, (P[2]!.y + P[3]!.y) / 2);
-    sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, `rgba(0,0,12,${0.12 + 0.3 * (tier / tiers)})`);
-    g.fillStyle = sh;
+    // a flat shade instead of a gradient (a new gradient for every block, every frame, was costly)
+    g.fillStyle = `rgba(0,0,12,${0.06 + 0.16 * (tier / tiers)})`;
     g.beginPath();
     g.moveTo(P[0]!.x, P[0]!.y); g.lineTo(P[1]!.x, P[1]!.y); g.lineTo(P[2]!.x, P[2]!.y); g.lineTo(P[3]!.x, P[3]!.y);
     g.closePath(); g.fill();
