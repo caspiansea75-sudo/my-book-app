@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize2, Minimize2, Pause, Play, Volume2, VolumeX, ZoomIn, ZoomOut } from "lucide-react";
 import { ArenaRenderer, type View } from "@/components/pokemon/arena-render";
 import { pmdEnabled, pmdSetEnabled } from "@/components/pokemon/arena-pmd";
@@ -16,6 +16,10 @@ import { abilityDef } from "@/lib/pokemon/arena-abilities";
 import { TypeIcon } from "@/components/pokemon/type-icons";
 import { Sprite, useT } from "@/components/pokemon/ui";
 import { ALL_GYMS, gymOpen, loadBadges, saveBadges } from "@/lib/pokemon/arena-gyms";
+import { TWISTS, applyTwist, dailyDate, loadDaily, makeDaily, saveDaily } from "@/lib/pokemon/arena-daily";
+import { DRAFT_FIGHTS, applyDraft, draftChoices, draftFoes, draftRewards, loadDraft, newDraftRun, saveDraft, takeDraftReward, type DraftRun } from "@/lib/pokemon/arena-draft";
+import { ATTACK_WAVES, RAID_BOSSES, newAttackGame, newRaidGame } from "@/lib/pokemon/arena-engine";
+import { ELITE, REWARDS, applyRun, loadElite, newRun, readRun, rollRewards, saveElite, takeReward, type EliteRun, type RewardId } from "@/lib/pokemon/arena-elite";
 import { mobilityOf } from "@/lib/pokemon/arena-mobility";
 import { FIELDS, GIMMICKS, GMAX, gimInfo, isOriginSpecies, ITEMS, MEGAS, MOVES, PERKS, ROSTER, TERA_TYPES, Z_MOVES, Z_SIGNATURE, gimmicksFor, isSwimmer, locoOf, speciesOf, type FieldKind, type GimmickKind, type Loco } from "@/lib/pokemon/arena-data";
 import { ARENAS, ARENA, begin, choosePerk, gimmickActive, moveOf, newGame, newGymGame, newQuickGame, playerOf, step, swapTo, type Ev, type Input, type Level, type Mode, type StageKind, type State } from "@/lib/pokemon/arena-engine";
@@ -63,7 +67,7 @@ const keepSave = (s: Save) => {
 };
 const clampZoom = (z: number) => Math.max(0.8, Math.min(2.2, Math.round(z * 100) / 100));
 
-type Hud = { fin: number; pill: "prep" | "ult" | "finish" | "recharge" | null; gimmick: GimmickKind; origin?: string | false; gimmickT: number; formName: string | null; moves: { id: string; name: string; type: string }[]; hp: number; ghost: number; max: number; cds: number[]; cdLeft: number[]; dodge: number; dodgeLeft: number; mov: number; movLeft: number; movName: string; movIcon: string; movType: string; movDesc: string; movOn: boolean; movAlt: { icon: string; name: string; type: string } | null; ult: number; awaken: number; combo: number; wave: number; score: number; foes: number; field: FieldKind; name: string; ability: string; squad?: { name: string; hp: number; max: number; alive: boolean; active: boolean }[]; foeSquad?: { hp: number; max: number; alive: boolean; active: boolean }[]; swapCd?: number; level?: Level; arena?: StageKind; train?: TrainHud };
+type Hud = { fin: number; pill: "prep" | "ult" | "finish" | "recharge" | null; gimmick: GimmickKind; origin?: string | false; gimmickT: number; formName: string | null; moves: { id: string; name: string; type: string }[]; hp: number; ghost: number; max: number; cds: number[]; cdLeft: number[]; dodge: number; dodgeLeft: number; mov: number; movLeft: number; movName: string; movIcon: string; movType: string; movDesc: string; movOn: boolean; movAlt: { icon: string; name: string; type: string } | null; ult: number; awaken: number; combo: number; wave: number; attack?: { t: number; waves: number }; raid?: { name: string; hp: number; max: number; phase: number; left: number; enrage: number }; score: number; foes: number; field: FieldKind; name: string; ability: string; squad?: { name: string; hp: number; max: number; alive: boolean; active: boolean }[]; foeSquad?: { hp: number; max: number; alive: boolean; active: boolean }[]; swapCd?: number; level?: Level; arena?: StageKind; train?: TrainHud };
 const ARENA_NAME: Record<StageKind, [string, string]> = { grass: ["বনের মাঠ", "Forest Pitch"], stone: ["পাথরের আখড়া", "Stone Arena"], dirt: ["খাদের মাঠ", "Canyon Floor"], crystal: ["ক্রিস্টাল গুহা", "Crystal Cave"], ice: ["ফ্রস্টপিক শিখর", "Frostpeak Summit"], lava: ["সিন্ডার ক্রেটার", "Cinder Crater"], coast: ["অ্যাজুর উপকূল", "Azure Coast"], meadow: ["খোলা তৃণভূমি", "Open Meadow"], glacier: ["বরফের চাদর", "Glacier Sheet"], ocean: ["খোলা সাগর", "Open Ocean"] };
 const ARENA_INFO: Record<StageKind, string> = { grass: "Forest, a pond to wade through", stone: "Pillars to hide behind", dirt: "Cacti, rocks and canyon walls", crystal: "A bottomless pit", ice: "Wind gusts shove you around", lava: "Lava vents erupt", coast: "Tides swell and shrink the water", meadow: "All grass, nothing in the way", glacier: "All ice — slippery, nothing in the way", ocean: "All water — ice moves freeze it over" };
 const LEVEL_NAME: Record<Level, [string, string]> = { easy: ["সহজ", "Easy"], normal: ["সাধারণ", "Normal"], hard: ["কঠিন", "Hard"] };
@@ -144,6 +148,43 @@ export function ArenaBrawl() {
   const [badges, setBadges] = useState<number[]>([]);
   const gymRun = useRef<number | null>(null);
   const [gymWon, setGymWon] = useState<number | null>(null);
+  /** Solo Elite Four run: five fights in a row, HP carried over, a reward after each win (see arena-elite.ts). */
+  const [elite, setElite] = useState(false);
+  const eliteRun = useRef<EliteRun | null>(null);
+  const eliteNext = useRef(false);
+  const [eliteUi, setEliteUi] = useState<{ kind: "next" | "lost" | "hall"; rewards: string[]; picked: string | null; reached: number } | null>(null);
+  /** Solo Boss Raid: one huge boss with phases (a Survival-style run on the engine's raid state). */
+  /** Solo Daily Challenge: the same fixed fight for everybody today, with a rule twist (see arena-daily.ts). */
+  /** Solo Draft Run: pick a team from random choices, then fight tougher and tougher opponents (see arena-draft.ts). */
+  const [draft, setDraft] = useState(false);
+  const [draftTeam, setDraftTeam] = useState<string[]>([]);
+  const [draftOpts, setDraftOpts] = useState<string[]>([]);
+  const draftRun = useRef<DraftRun | null>(null);
+  const draftNext = useRef(false);
+  const [draftRec, setDraftRec] = useState({ clears: 0, best: 0 });
+  useEffect(() => setDraftRec(loadDraft()), []);
+  const [daily, setDaily] = useState(false);
+  const [dailyInfo, setDailyInfo] = useState<{ time: number; left: number; best: { time: number; left: number }; win: boolean } | null>(null);
+  const [dailyDay, setDailyDay] = useState(() => makeDaily());
+  const [dailyBest, setDailyBest] = useState<{ time: number; left: number } | null>(null);
+  useEffect(() => {
+    const d = makeDaily(dailyDate());
+    setDailyDay(d);
+    setDailyBest(loadDaily(d.date));
+  }, []);
+  /** Solo Time Attack: clear five waves as fast as you can (the clock runs only while fighting). */
+  const [attack, setAttack] = useState(false);
+  const [attackInfo, setAttackInfo] = useState<{ time: number; splits: number[]; win: boolean; best: number } | null>(null);
+  const [attackBest, setAttackBest] = useState(0);
+  useEffect(() => { try { setAttackBest(Number(localStorage.getItem("arena-attack-v1")) || 0); } catch { /* storage unavailable */ } }, []);
+  const [raid, setRaid] = useState(false);
+  /** the finish callback has no dependencies, so it reads these through a ref */
+  const live = useRef({ daily: false, day: "", raidId: "" });
+  const [raidSel, setRaidSel] = useState(0);
+  live.current = { daily, day: dailyDay.date, raidId: RAID_BOSSES[raidSel]?.id ?? "" };
+  const [raidInfo, setRaidInfo] = useState<{ name: string; pct: number; time: number; win: boolean; best: number } | null>(null);
+  const [eliteRec, setEliteRec] = useState({ clears: 0, best: 0 });
+  useEffect(() => setEliteRec(loadElite()), []);
   useEffect(() => setBadges(loadBadges()), []);
   const cfgRef = useRef<Record<string, { g: GimmickKind; m: string; t: string }>>({});
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -303,15 +344,50 @@ export function ArenaBrawl() {
     sfx.unlock();
     void enterFs(true);
     let S: State;
-    if (mode === "quick") {
+    if (mode === "quick" && draft) {
+      eliteRun.current = null;
+      gymRun.current = null;
+      let run = draftRun.current;
+      if (!draftNext.current || !run) {
+        run = newDraftRun(draftTeam);
+        draftRun.current = run;
+      }
+      draftNext.current = false;
+      S = newGymGame(run.picks, draftFoes(run.i));
+      applyDraft(S, run);
+    } else if (mode === "quick" && daily) {
+      eliteRun.current = null;
+      gymRun.current = null;
+      const d = makeDaily(dailyDate());
+      S = newGymGame(d.picks, d.gym);
+      applyTwist(S, d.twist);
+      setDailyDay(d);
+    } else if (mode === "quick") {
       cfgRef.current[pick] = { g: gimmick, m: megaId, t: teraType };
       const picks = team.map((id) => {
         const c = cfgRef.current[id];
         const g = c && gimmicksFor(id).includes(c.g) ? c.g : "awaken";
         return { species: id, moves: id === pick ? moves : loadMoves(id), ability: loadAbility(id), gimmick: g, mega: c?.m ?? (MEGAS[id] ?? [])[0]?.id ?? "", tera: c?.t ?? speciesOf(id).types[0] };
       });
-      gymRun.current = gym && gymOpen(gymSel, loadBadges()) ? gymSel : null;
-      S = gymRun.current !== null ? newGymGame(picks, ALL_GYMS[gymRun.current]!) : newQuickGame(picks, arena, level);
+      gymRun.current = !elite && gym && gymOpen(gymSel, loadBadges()) ? gymSel : null;
+      if (elite) {
+        // a fresh run, or the next fight of the run that is going
+        let run = eliteRun.current;
+        if (!eliteNext.current || !run) {
+          run = newRun(picks);
+          eliteRun.current = run;
+        }
+        eliteNext.current = false;
+        S = newGymGame(run.picks, ELITE[run.i]!);
+        applyRun(S, run);
+      } else {
+        eliteRun.current = null;
+        S = gymRun.current !== null ? newGymGame(picks, ALL_GYMS[gymRun.current]!) : newQuickGame(picks, arena, level);
+      }
+    } else if (mode === "survival" && attack) {
+      S = newAttackGame(pick, { gimmick, mega: megaId, tera: teraType, moves, ability: loadAbility(pick) });
+    } else if (mode === "survival" && raid) {
+      S = newRaidGame(pick, { gimmick, mega: megaId, tera: teraType, moves, ability: loadAbility(pick) }, RAID_BOSSES[raidSel]!);
     } else S = newGame(mode, pick, { gimmick, mega: megaId, tera: teraType, moves, ability: loadAbility(pick), arena: arena === "random" ? ARENAS[Math.floor(Math.random() * ARENAS.length)] : arena });
     begin(S);
     const r = rt.current;
@@ -328,9 +404,13 @@ export function ArenaBrawl() {
     setPaused(false);
     setResult(null);
     setGymWon(null);
+    setEliteUi(null);
+    setRaidInfo(null);
+    setAttackInfo(null);
+    setDailyInfo(null);
     setHud(null);
     setScreen("play");
-  }, [mode, pick, gimmick, megaId, teraType, moves, enterFs, team, arena, level, gym, gymSel]);
+  }, [mode, pick, gimmick, megaId, teraType, moves, enterFs, team, arena, level, gym, gymSel, elite, raid, raidSel, daily, draft, draftTeam, attack]);
 
   /* ----------------------------------------------------------- the loop */
 
@@ -381,6 +461,51 @@ export function ArenaBrawl() {
     let best = false;
     if (S.mode === "quick") {
       /* Quick Battle is not part of the saved records; a won gym adds its badge */
+      const dr = draftRun.current;
+      if (dr) {
+        const last = dr.i >= DRAFT_FIGHTS - 1;
+        if (S.winner) {
+          dr.carry = readRun(S);
+          const rec = loadDraft();
+          rec.best = Math.max(rec.best, dr.i + 1);
+          if (last) {
+            rec.clears++;
+            draftRun.current = null;
+          } else dr.i++;
+          saveDraft(rec);
+          setDraftRec(rec);
+          setEliteUi({ kind: last ? "hall" : "next", rewards: last ? [] : draftRewards(dr), picked: null, reached: last ? DRAFT_FIGHTS : dr.i });
+        } else {
+          setEliteUi({ kind: "lost", rewards: [], picked: null, reached: dr.i });
+          draftRun.current = null;
+        }
+      }
+      if (live.current.daily) {
+        const day = live.current.day;
+        const left = S.squads ? S.squads[0]!.filter((f) => f.alive).length : 0;
+        const best = S.winner ? saveDaily(day, { time: Math.round(S.time), left }) : loadDaily(day) ?? { time: 0, left: 0 };
+        setDailyBest(S.winner || loadDaily(day) ? best : null);
+        setDailyInfo({ time: Math.round(S.time), left, best, win: S.winner });
+      }
+      const run = eliteRun.current;
+      if (run) {
+        const last = run.i >= ELITE.length - 1;
+        if (S.winner) {
+          run.carry = readRun(S);
+          const rec = loadElite();
+          rec.best = Math.max(rec.best, run.i + 1);
+          if (last) {
+            rec.clears++;
+            eliteRun.current = null;
+          } else run.i++;
+          saveElite(rec);
+          setEliteRec(rec);
+          setEliteUi({ kind: last ? "hall" : "next", rewards: last ? [] : rollRewards(run), picked: null, reached: last ? ELITE.length : run.i });
+        } else {
+          setEliteUi({ kind: "lost", rewards: [], picked: null, reached: run.i });
+          eliteRun.current = null;
+        }
+      }
       const gi = gymRun.current;
       if (gi !== null && S.winner) {
         const b = [...new Set([...loadBadges(), gi])];
@@ -388,6 +513,25 @@ export function ArenaBrawl() {
         setBadges(b);
         setGymWon(gi);
       }
+    } else if (S.mode === "survival" && S.attack) {
+      /* a time attack keeps only the fastest win */
+      let old = 0;
+      try { old = Number(localStorage.getItem("arena-attack-v1")) || 0; } catch { /* storage unavailable */ }
+      const time = Math.round(S.attack.t * 10) / 10;
+      const bestT = S.winner ? (old ? Math.min(old, time) : time) : old;
+      if (S.winner) { try { localStorage.setItem("arena-attack-v1", String(bestT)); } catch { /* storage unavailable */ } setAttackBest(bestT); }
+      setAttackInfo({ time, splits: S.attack.splits.map((x) => Math.round(x * 10) / 10), win: S.winner, best: bestT });
+    } else if (S.mode === "survival" && S.raid) {
+      /* a raid has its own records (fastest win and most damage per boss), not Survival's */
+      let rec: Record<string, { time: number; dmg: number }> = {};
+      try { rec = JSON.parse(localStorage.getItem("arena-raid-v1") ?? "{}") as typeof rec; } catch { /* storage unavailable */ }
+      const id = live.current.raidId;
+      const old = rec[id] ?? { time: 0, dmg: 0 };
+      const pct = Math.round((S.raid.dealt / S.raid.max) * 100);
+      const nw = { time: S.winner ? (old.time ? Math.min(old.time, Math.round(S.time)) : Math.round(S.time)) : old.time, dmg: Math.max(old.dmg, pct) };
+      rec[id] = nw;
+      try { localStorage.setItem("arena-raid-v1", JSON.stringify(rec)); } catch { /* storage unavailable */ }
+      setRaidInfo({ name: S.raid.name, pct, time: Math.round(S.time), win: S.winner, best: nw.time });
     } else if (S.mode === "survival") {
       if (S.score > prev.bestScore) {
         next.bestScore = S.score;
@@ -568,6 +712,8 @@ export function ArenaBrawl() {
           combo: p.combo.n,
           fin: p.combo.ready,
           wave: S.wave,
+          attack: S.attack ? { t: S.attack.t, waves: S.attack.waves } : undefined,
+          raid: S.raid ? (() => { const b = S.fighters.find((f) => f.id === S.raid!.boss); return { name: S.raid!.name, hp: b?.alive ? b.hp : 0, max: b?.maxHp ?? S.raid!.max, phase: S.raid!.phase, left: Math.max(0, S.raid!.limit - S.time), enrage: S.raid!.enrage }; })() : undefined,
           score: S.score,
           foes: S.fighters.filter((f) => f.alive && f.team !== 0).length,
           field: S.field,
@@ -829,25 +975,47 @@ export function ArenaBrawl() {
         </div>
         <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
         <div className="ab-modes">
-          <button type="button" className={`ab-mode ${mode === "survival" ? "on" : ""}`} onClick={() => setMode("survival")}>
+          <div style={{ gridColumn: "1 / -1", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", opacity: 0.7, margin: "6px 2px 0" }}>{t("ক্লাসিক", "Classic")}</div>
+          <button type="button" className={`ab-mode ${mode === "survival" && !raid && !attack ? "on" : ""}`} onClick={() => { setMode("survival"); setRaid(false); setDaily(false); setDraft(false); setAttack(false); }}>
             <b>{t("সারভাইভাল", "Survival")}</b>
             <span>{t("ওয়েভের পর ওয়েভ। প্রতি ওয়েভের পর একটি পার্ক বেছে নিন। বস: ৫ম ওয়েভে মিউটু, ১০ম ওয়েভে রেকুয়াজা।", "Wave after wave. Pick a perk after each one. Bosses: Mewtwo on wave 5, Rayquaza on wave 10.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "quick" && !gym ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(false); }}>
+          <button type="button" className={`ab-mode ${mode === "quick" && !gym && !elite && !daily && !draft ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(false); setElite(false); setRaid(false); setDaily(false); setDraft(false); setAttack(false); }}>
             <b>{t("কুইক ব্যাটল ৩ভি৩", "Quick Battle 3v3")}</b>
             <span>{t("তিনটি পোকেমন বেছে নিন, লড়াইয়ের মাঝে বদলান। প্রত্যেকের নিজের HP; পড়ে গেলে আর ওঠে না। তিনটিই হারালে হার।", "Pick three Pokémon and switch between them mid-fight. Each keeps its own health; a downed one stays down. Knock out all three of theirs to win.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "quick" && gym ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(true); }}>
-            <b>{t("জিম চ্যালেঞ্জ", "Gym Challenge")}</b>
-            <span>{t("আটটি জিম লিডারকে হারিয়ে ব্যাজ জিতুন, তারপর চ্যাম্পিয়ন। প্রতিটি লড়াই ৩ভি৩, লিডারের নিজের টিম ও মাঠে।", "Beat eight gym leaders in order for their badges, then the champion. Each fight is a 3v3 on the leader's own team and arena.")}</span>
+          <button type="button" className={`ab-mode ${mode === "royale" ? "on" : ""}`} onClick={() => { setMode("royale"); setDaily(false); setDraft(false); setAttack(false); }}>
+            <b>{t("ব্যাটল রয়্যাল", "Battle Royale")}</b>
+            <span>{t("৫টি পোকেমন, একটি মাঠ, সবাই সবার শত্রু। ঝড় ধীরে ধীরে মাঠ ছোট করে।", "Five Pokémon, one arena, everyone against everyone. A storm slowly shrinks the floor.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "training" ? "on" : ""}`} onClick={() => setMode("training")}>
+          <button type="button" className={`ab-mode ${mode === "training" ? "on" : ""}`} onClick={() => { setMode("training"); setDaily(false); setDraft(false); setAttack(false); }}>
             <b>{t("ট্রেনিং গ্রাউন্ড", "Training Ground")}</b>
             <span>{t("একটি ডামি, কোনো চাপ নেই। চাল পরীক্ষা করুন: ক্ষতি, DPS, কুলডাউন ছাড়া। ডামি আপনার পছন্দের পোকেমন হতে পারে।", "A practice dummy and no pressure. Try your moves: damage numbers, DPS, no cooldowns. Pick any Pokémon as the dummy.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "royale" ? "on" : ""}`} onClick={() => setMode("royale")}>
-            <b>{t("ব্যাটল রয়্যাল", "Battle Royale")}</b>
-            <span>{t("৫টি পোকেমন, একটি মাঠ, সবাই সবার শত্রু। ঝড় ধীরে ধীরে মাঠ ছোট করে।", "Five Pokémon, one arena, everyone against everyone. A storm slowly shrinks the floor.")}</span>
+          <div style={{ gridColumn: "1 / -1", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", opacity: 0.7, margin: "6px 2px 0" }}>{t("একক চ্যালেঞ্জ", "Solo challenges")}</div>
+          <button type="button" className={`ab-mode ${mode === "quick" && gym && !elite && !daily && !draft ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(true); setElite(false); setRaid(false); setDaily(false); setDraft(false); setAttack(false); }}>
+            <b>{t("জিম চ্যালেঞ্জ", "Gym Challenge")}</b>
+            <span>{t("আটটি জিম লিডারকে হারিয়ে ব্যাজ জিতুন, তারপর চ্যাম্পিয়ন। প্রতিটি লড়াই ৩ভি৩, লিডারের নিজের টিম ও মাঠে।", "Beat eight gym leaders in order for their badges, then the champion. Each fight is a 3v3 on the leader's own team and arena.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "quick" && elite && !daily && !draft ? "on" : ""}`} onClick={() => { setMode("quick"); setGym(false); setElite(true); setRaid(false); setDaily(false); setDraft(false); setAttack(false); }}>
+            <b>{t("এলিট ফোর রান", "Elite Four Run")}</b>
+            <span>{t("টানা পাঁচটি লড়াই: চার এলিট, তারপর চ্যাম্পিয়ন। HP ফেরে না, পড়ে গেলে পড়েই থাকে। প্রতি জয়ের পর একটি পুরস্কার বেছে নিন।", "Five fights in a row: four elites, then the champion. HP carries over and a fainted Pokémon stays down. Pick one reward after each win.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "survival" && raid && !attack ? "on" : ""}`} onClick={() => { setMode("survival"); setRaid(true); setAttack(false); setGym(false); setElite(false); setDaily(false); setDraft(false); }}>
+            <b>{t("বস রেইড", "Boss Raid")}</b>
+            <span>{t("একটি বিশাল বসের বিরুদ্ধে একা। ৬৬% ও ৩৩% HP-তে বস ঢাল তোলে, সাগরেদ ডাকে ও দ্রুত হয়। সময় শেষ হলে আরও ক্ষিপ্ত। দ্রুত হারান।", "Alone against one huge boss. At 66% and 33% HP it shields up, calls minions and speeds up; past the time limit it grows angrier. Beat it fast.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "quick" && draft ? "on" : ""}`} onClick={() => { setMode("quick"); setDraft(true); setAttack(false); setDaily(false); setGym(false); setElite(false); setRaid(false); if (draftTeam.length === 0 || draftTeam.length >= 3) { setDraftTeam([]); setDraftOpts(draftChoices([])); } }}>
+            <b>{t("ড্রাফট রান", "Draft Run")}</b>
+            <span>{t("তিনবার তিনটি এলোমেলো পোকেমন থেকে একটি বেছে টিম গড়ুন, তারপর আটটি ক্রমশ কঠিন লড়াই। HP ফেরে না। প্রতি জয়ে পার্ক বা পোশন বেছে নিন।", "Build a team by picking 1 of 3 random Pokémon, three times, then fight eight tougher and tougher opponents. HP carries over. Pick a perk or potion after each win.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "survival" && attack ? "on" : ""}`} onClick={() => { setMode("survival"); setAttack(true); setRaid(false); setGym(false); setElite(false); setDaily(false); setDraft(false); }}>
+            <b>{t("টাইম অ্যাটাক", "Time Attack")}</b>
+            <span>{t(`${ATTACK_WAVES}টি ওয়েভ যত দ্রুত সম্ভব সাফ করুন (শেষে বস)। ঘড়ি শুধু লড়াইয়ের সময় চলে, পার্ক বাছাইয়ের সময় নয়। দ্রুততম সময় সংরক্ষিত থাকে।`, `Clear ${ATTACK_WAVES} waves (the last is a boss) as fast as you can. The clock runs only while you fight, not while you pick perks. Your fastest time is kept.`)}{attackBest ? ` ${t("সেরা: ", "Best: ")}${attackBest}s` : ""}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "quick" && daily && !draft ? "on" : ""}`} onClick={() => { setMode("quick"); setDaily(true); setAttack(false); setDraft(false); setGym(false); setElite(false); setRaid(false); }}>
+            <b>{t("আজকের চ্যালেঞ্জ", "Daily Challenge")}</b>
+            <span>{t("আজকের জন্য সবার একই লড়াই: নির্দিষ্ট টিম, মাঠ ও একটি নিয়মের পরিবর্তন। আপনার আজকের সেরা ফলাফল সংরক্ষিত থাকে।", "Today's fight is the same for everyone: fixed teams, arena and one rule twist. Your best result of the day is kept.")}</span>
           </button>
         </div>
 
@@ -876,7 +1044,67 @@ export function ArenaBrawl() {
                 </button>
               ))}
             </div>
-            {gym ? (
+            {mode === "quick" && draft ? (
+              <div className="ab-opt">
+                <b>{t("ড্রাফট রান", "Draft Run")} · {t("সেরা", "Best")} {draftRec.best}/{DRAFT_FIGHTS} · {t("সম্পূর্ণ", "Clears")} {draftRec.clears}</b>
+                <small style={{ display: "block", margin: "4px 0" }}>{t("আপনার টিম: ", "Your team: ")}{draftTeam.length ? draftTeam.map((id) => speciesOf(id).name).join(", ") : "—"} ({draftTeam.length}/3)</small>
+                {draftTeam.length < 3 ? (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8 }}>
+                    {draftOpts.map((id) => (
+                      <button key={id} type="button" className="ab-chip" style={{ padding: 8 }} onClick={() => { sfx.pick(); const nt = [...draftTeam, id]; setDraftTeam(nt); setDraftOpts(nt.length < 3 ? draftChoices(nt) : []); }}>
+                        <Sprite info={{ id, num: speciesOf(id).num, types: speciesOf(id).types }} still alt={speciesOf(id).name} style={{ width: 52, height: 52 }} />
+                        <b style={{ display: "block" }}>{speciesOf(id).name}</b>
+                        <small>{speciesOf(id).types.join(" / ")}</small>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <button type="button" className="ab-btn ghost" onClick={() => { setDraftTeam([]); setDraftOpts(draftChoices([])); }}>{t("নতুন করে ড্রাফট", "Redraft")}</button>
+                )}
+              </div>
+            ) : null}
+            {mode === "quick" && daily ? (
+              <div className="ab-opt">
+                {(() => {
+                  const tw = TWISTS.find((x) => x.id === dailyDay.twist)!;
+                  return (
+                    <>
+                      <b>{t("আজকের চ্যালেঞ্জ", "Today's challenge")} · {dailyDay.date}</b>
+                      <small style={{ display: "block", margin: "4px 0" }}>{tw.icon} <b>{t(tw.name[1], tw.name[0])}</b> — {t(tw.desc[1], tw.desc[0])}</small>
+                      <small style={{ display: "block" }}>{t("আপনার টিম: ", "Your team: ")}{dailyDay.picks.map((p) => speciesOf(p.species).name).join(", ")}</small>
+                      <small style={{ display: "block" }}>{t("প্রতিপক্ষ: ", "Opponent: ")}{dailyDay.foeNames.join(", ")}</small>
+                      <small style={{ display: "block" }}>{dailyBest ? `${t("আজকের সেরা: ", "Best today: ")}${dailyBest.left}/3 · ${dailyBest.time}s` : t("আজ এখনো জেতেননি", "Not won yet today")}</small>
+                    </>
+                  );
+                })()}
+              </div>
+            ) : null}
+            {mode === "survival" && raid ? (
+              <div className="ab-opt">
+                <b>{t("বস বেছে নিন", "Choose the boss")}</b>
+                <div className="ab-chips">
+                  {RAID_BOSSES.map((b, bi) => (
+                    <button key={b.id} type="button" className={`ab-chip ${raidSel === bi ? "on" : ""}`} onClick={() => { sfx.pick(); setRaidSel(bi); }}>{speciesOf(b.boss).name} · {b.limit}s</button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {elite ? (
+              <div className="ab-opt">
+                <b>{t("এলিট ফোর", "Elite Four")} · {t("সেরা", "Best")} {eliteRec.best}/5 · {t("জয়", "Clears")} {eliteRec.clears}</b>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 8 }}>
+                  {ELITE.map((g) => (
+                    <div key={g.id} className="ab-chip" style={{ textAlign: "left", padding: 8, borderColor: g.colour }}>
+                      <div style={{ fontSize: 22 }}>{g.badge}</div>
+                      <b>{t(g.title[1], g.title[0])}</b>
+                      <small style={{ display: "block" }}>{t(g.name[1], g.name[0])} · {g.type}</small>
+                      <small style={{ display: "block", opacity: 0.8 }}>{g.team.map((m) => speciesOf(m.species).name).join(", ")}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {gym && !elite ? (
               <div className="ab-opt">
                 <b>{t("জিম", "Gyms")} · {badges.filter((n) => n < 8).length}/8 {t("ব্যাজ", "badges")}</b>
                 <div className="ab-gyms" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 8 }}>
@@ -903,7 +1131,7 @@ export function ArenaBrawl() {
                 })()}
               </div>
             ) : null}
-            {!gym ? (
+            {!gym && !elite && !daily && !draft ? (
             <>
             <div className="ab-opt">
               <b>{t("মাঠ", "Arena")}</b>
@@ -1015,7 +1243,7 @@ export function ArenaBrawl() {
           <div style={{ fontSize: 12, opacity: 0.8 }}>
             {t("সেরা", "Best")}: {t("ওয়েভ", "wave")} {save.bestWave} · {t("স্কোর", "score")} {save.bestScore} · {t("রয়্যাল জয়", "royale wins")} {save.royaleWins}/{save.royalePlays}
           </div>
-          <div><button type="button" className="ab-btn" disabled={mode === "quick" && gym && !(gymSel < 8 ? gymOpen(gymSel, badges) : badges.filter((n) => n < 8).length >= 8)} onClick={start}>{mode === "quick" && gym ? t("জিমে লড়ুন", "Challenge the gym") : t("লড়াই শুরু", "Start the fight")}</button></div>
+          <div><button type="button" className="ab-btn" disabled={(mode === "quick" && draft && draftTeam.length < 3) || (mode === "quick" && gym && !elite && !daily && !draft && !(gymSel < 8 ? gymOpen(gymSel, badges) : badges.filter((n) => n < 8).length >= 8))} onClick={start}>{mode === "quick" && gym ? t("জিমে লড়ুন", "Challenge the gym") : t("লড়াই শুরু", "Start the fight")}</button></div>
         </div>
       </div>
     );
@@ -1070,11 +1298,19 @@ export function ArenaBrawl() {
             </div>
             {hud.pill ? <div className={`ab-pill ${hud.pill}`}>{hud.pill === "prep" ? t("আক্রমণ তৈরি হচ্ছে", "Preparing attack") : hud.pill === "ult" ? t("ক্রোধ পূর্ণ! আলটিমেট ছাড়ুন (Q)", "Fury is full! Unleash your ultimate") : hud.pill === "finish" ? t("শেষ আঘাত!", "Finishing blow!") : t("রিচার্জ হচ্ছে", "Recharging")}</div> : null}
             <div className="ab-top">
-              {rt.current.mode === "training" ? <>{t("ট্রেনিং গ্রাউন্ড", "Training Ground")}</> : rt.current.mode === "survival" ? <>{t("ওয়েভ", "Wave")} {hud.wave}</> : rt.current.mode === "quick" ? <>{t("৩ভি৩", "3v3")} · {hud.arena ? t(ARENA_NAME[hud.arena][0], ARENA_NAME[hud.arena][1]) : ""} · {hud.level ? t(LEVEL_NAME[hud.level][0], LEVEL_NAME[hud.level][1]) : ""}</> : <>{t("ব্যাটল রয়্যাল", "Battle Royale")}</>}
+              {rt.current.mode === "training" ? <>{t("ট্রেনিং গ্রাউন্ড", "Training Ground")}</> : rt.current.mode === "survival" ? (hud.attack ? <>{t("টাইম অ্যাটাক", "Time Attack")} · {t("ওয়েভ", "Wave")} {hud.wave}/{hud.attack.waves} · {hud.attack.t.toFixed(1)}s</> : hud.raid ? <>{t("বস রেইড", "Boss Raid")} · {t("ধাপ", "Phase")} {hud.raid.phase}/3</> : <>{t("ওয়েভ", "Wave")} {hud.wave}</>) : rt.current.mode === "quick" ? <>{t("৩ভি৩", "3v3")} · {hud.arena ? t(ARENA_NAME[hud.arena][0], ARENA_NAME[hud.arena][1]) : ""} · {hud.level ? t(LEVEL_NAME[hud.level][0], LEVEL_NAME[hud.level][1]) : ""}</> : <>{t("ব্যাটল রয়্যাল", "Battle Royale")}</>}
               {hud.train ? null : <span>{t("শত্রু", "Foes")} {hud.foes}</span>}
               {hud.train ? null : <span className="sc">★ {hud.score}</span>}
               {fld ? <span title={t(fld.bn, fld.name)}>{fld.icon}<i className="wx"> {t(fld.bn, fld.name)}</i></span> : null}
             </div>
+            {hud.raid ? (
+              <div style={{ position: "absolute", left: "50%", top: 44, transform: "translateX(-50%)", width: "min(420px,70%)", zIndex: 8, pointerEvents: "none", textAlign: "center", color: "#fff", fontSize: 12 }}>
+                <div style={{ textShadow: "0 1px 3px #000" }}>{hud.raid.name} · {hud.raid.enrage > 0 ? t("ক্ষিপ্ত! ", "ENRAGED ") : ""}{Math.ceil(hud.raid.left)}s</div>
+                <div style={{ height: 10, borderRadius: 6, background: "rgba(0,0,0,.55)", border: "1px solid rgba(255,255,255,.35)", overflow: "hidden" }}>
+                  <div style={{ width: `${Math.max(0, Math.min(100, (hud.raid.hp / hud.raid.max) * 100))}%`, height: "100%", background: hud.raid.enrage > 0 ? "#ff3d3d" : hud.raid.phase === 3 ? "#ff8a3d" : hud.raid.phase === 2 ? "#ffd23d" : "#8aff6a", transition: "width .2s" }} />
+                </div>
+              </div>
+            ) : null}
             {hud.train ? <TrainPanel hud={hud.train} getS={() => rt.current.S} t={t} onPhoto={openPhoto} /> : null}
             {hud.squad ? (
               <div className="ab-squad">
@@ -1235,15 +1471,50 @@ export function ArenaBrawl() {
               {result.best ? <p style={{ color: "#ffd54a" }}>{t("নতুন সেরা স্কোর!", "New best score!")}</p> : null}
               {gymWon !== null ? <p style={{ color: "#ffd54a" }}>{ALL_GYMS[gymWon]!.badge} {t("ব্যাজ জিতেছেন: ", "Badge earned: ")}{t(ALL_GYMS[gymWon]!.title[1], ALL_GYMS[gymWon]!.title[0])}</p> : null}
               <div className="ab-stats">
-                {rt.current.mode === "survival" ? <><span>{t("ওয়েভ", "Wave")}</span><b>{result.wave}</b></> : null}
+                {rt.current.mode === "survival" && !raidInfo && !attackInfo ? <><span>{t("ওয়েভ", "Wave")}</span><b>{result.wave}</b></> : null}
+                {attackInfo ? <><span>{t("সময়", "Time")}</span><b>{attackInfo.win ? `${attackInfo.time}s` : t("শেষ হয়নি", "not finished")}</b>{attackInfo.splits.map((x, i) => <React.Fragment key={i}><span>{t("ওয়েভ", "Wave")} {i + 1}</span><b>{x}s</b></React.Fragment>)}{attackInfo.best ? <><span>{t("দ্রুততম", "Fastest")}</span><b>{attackInfo.best}s</b></> : null}</> : null}
+                {raidInfo ? <><span>{t("বসের ক্ষতি", "Boss damage")}</span><b>{raidInfo.pct}%</b><span>{t("সময়", "Time")}</span><b>{raidInfo.time}s</b>{raidInfo.best ? <><span>{t("দ্রুততম জয়", "Fastest win")}</span><b>{raidInfo.best}s</b></> : null}</> : null}
                 {rt.current.mode === "quick" ? <><span>{t("বেঁচে আছে", "Pokémon left")}</span><b>{result.left}/3</b></> : null}
                 <span>{t("স্কোর", "Score")}</span><b>{result.score}</b>
                 <span>{t("নক-আউট", "KOs")}</span><b>{result.kos}</b>
                 <span>{t("সেরা কম্বো", "Best combo")}</span><b>×{result.combo}</b>
                 <span>{t("পারফেক্ট ডজ", "Perfect dodges")}</span><b>{result.perfects}</b>
               </div>
+              {dailyInfo ? (
+                <div style={{ margin: "10px 0" }}>
+                  <p>{dailyInfo.win ? `${t("জিতেছেন! বেঁচে ", "Won! ")}${dailyInfo.left}/3 · ${dailyInfo.time}s` : t("আজ হেরে গেছেন — আবার চেষ্টা করুন।", "Lost today. Try again.")}</p>
+                  {dailyInfo.best.left > 0 ? <p>{t("আজকের সেরা: ", "Best today: ")}{dailyInfo.best.left}/3 · {dailyInfo.best.time}s</p> : null}
+                </div>
+              ) : null}
+              {eliteUi ? (
+                <div style={{ margin: "10px 0" }}>
+                  {eliteUi.kind === "hall" ? <p style={{ color: "#ffd54a", fontSize: 18 }}>🏆 {draft ? t("রান সম্পূর্ণ! আটটি লড়াই জিতেছেন।", "Run complete! All eight fights won.") : t("হল অফ ফেম! আপনি এলিট ফোর ও চ্যাম্পিয়নকে হারিয়েছেন।", "Hall of Fame! You beat the Elite Four and the Champion.")}</p> : null}
+                  {eliteUi.kind === "lost" ? <p>{t("রান শেষ — পৌঁছেছেন: ", "Run over. You reached: ")}{draft ? `${t("লড়াই", "fight")} ${eliteUi.reached + 1}/${DRAFT_FIGHTS}` : t(ELITE[Math.min(eliteUi.reached, ELITE.length - 1)]!.title[1], ELITE[Math.min(eliteUi.reached, ELITE.length - 1)]!.title[0])}</p> : null}
+                  {eliteUi.kind === "next" ? (
+                    <>
+                      <p>{t("একটি পুরস্কার বেছে নিন", "Pick a reward")} · {t("পরের লড়াই: ", "Next: ")}<b>{draft ? `${eliteUi.reached + 1}/${DRAFT_FIGHTS}` : t(ELITE[eliteUi.reached]!.name[1], ELITE[eliteUi.reached]!.name[0])}</b></p>
+                      <div className="ab-perks">
+                        {eliteUi.rewards.map((id) => {
+                          const rw = rewardInfo(id);
+                          return (
+                            <button key={id} type="button" className="ab-perk" disabled={eliteUi.picked !== null} style={{ opacity: eliteUi.picked && eliteUi.picked !== id ? 0.4 : 1, outline: eliteUi.picked === id ? "2px solid #ffd54a" : undefined }} onClick={() => { if (draftRun.current) takeDraftReward(draftRun.current, id); else if (eliteRun.current) takeReward(eliteRun.current, id as RewardId); else return; setEliteUi({ ...eliteUi, picked: id }); }}>
+                              <div className="em">{rw.icon}</div>
+                              <b>{t(rw.name[1], rw.name[0])}</b>
+                              <span>{t(rw.desc[1], rw.desc[0])}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="ab-row">
-                <button type="button" className="ab-btn" onClick={start}>{t("আবার", "Again")}</button>
+                {eliteUi?.kind === "next" ? (
+                  <button type="button" className="ab-btn" disabled={eliteUi.picked === null} onClick={() => { eliteNext.current = true; draftNext.current = true; start(); }}>{t("পরের লড়াই", "Next fight")}</button>
+                ) : (
+                  <button type="button" className="ab-btn" onClick={start}>{eliteUi ? t("নতুন রান", "New run") : t("আবার", "Again")}</button>
+                )}
                 <button type="button" className="ab-btn ghost" onClick={() => { exitFs(); setScreen("menu"); }}>{t("মেনু", "Menu")}</button>
               </div>
             </div>
@@ -1257,6 +1528,15 @@ export function ArenaBrawl() {
       </div>
     </div>
   );
+}
+
+/** Name, icon and text of a run reward: an item reward or a perk. */
+function rewardInfo(id: string): { icon: string; name: [string, string]; desc: [string, string] } {
+  const r = REWARDS.find((x) => x.id === id);
+  if (r) return r;
+  const pk = PERKS.find((x) => x.id === id);
+  if (!pk) return { icon: "🎁", name: [id, id], desc: ["", ""] };
+  return { icon: pk.icon, name: [pk.name, PERK_BN[id]?.[0] ?? pk.name], desc: [pk.desc, PERK_BN[id]?.[1] ?? pk.desc] };
 }
 
 /** How each kind of Pokémon moves, for the menu. */

@@ -320,6 +320,10 @@ export type State = {
   hazards: Hazard[];
   /** Training Ground settings and the damage read-out. */
   train?: Train;
+  /** Boss Raid (solo): one huge boss with phases and a time limit. */
+  raid?: RaidState;
+  /** Time Attack (solo): clear a fixed number of waves as fast as you can; the clock runs only while you fight. */
+  attack?: { waves: number; t: number; splits: number[] };
   events: Ev[];
   phase: "intro" | "fight" | "perks" | "over";
   introT: number;
@@ -703,6 +707,22 @@ function makeFighter(S: State, sp: Species, team: number, isPlayer: boolean, x: 
 }
 
 export type NewGameOptions = { dummy?: string; arena?: StageKind; auto?: boolean; gimmick?: GimmickKind; mega?: string; tera?: string; moves?: string[]; /** which of its abilities it uses (an id from arena-abilities); its first one if left out */ ability?: string };
+
+/** Boss Raid: the state of the fight with one big boss. */
+export type RaidState = { boss: number; name: string; max: number; phase: 1 | 2 | 3; limit: number; enrage: number; dealt: number };
+export type RaidSpec = { id: string; boss: string; arena: StageKind; hp: number; dmg: number; limit: number };
+export const RAID_BOSSES: RaidSpec[] = [
+  { id: "mewtwo", boss: "mewtwo", arena: "crystal", hp: 1.6, dmg: 0.9, limit: 150 },
+  { id: "tyranitar", boss: "tyranitar", arena: "lava", hp: 2.2, dmg: 1.05, limit: 165 },
+  { id: "rayquaza", boss: "rayquaza", arena: "ocean", hp: 2.8, dmg: 1.2, limit: 180 },
+];
+
+export const ATTACK_WAVES = 5;
+export function newAttackGame(speciesId: string, opts: NewGameOptions): State {
+  const S = newGame("survival", speciesId, opts);
+  S.attack = { waves: ATTACK_WAVES, t: 0, splits: [] };
+  return S;
+}
 
 export function newGame(mode: Mode, speciesId: string, opts: NewGameOptions = {}): State {
   const S: State = {
@@ -3328,6 +3348,14 @@ export function step(S: State, input: Input, realDt: number, others?: Map<number
     return;
   }
 
+  // ---- Boss Raid: phases, minions, enrage and the end
+  if (S.raid) {
+    if (S.phase === "fight") raidStep(S, p);
+    return;
+  }
+
+  if (S.attack && S.phase === "fight") S.attack.t += dt;
+
   // ---- end of a wave or of the fight
   if (!p.alive) {
     S.phase = "over";
@@ -3343,6 +3371,14 @@ export function step(S: State, input: Input, realDt: number, others?: Map<number
       S.winner = true;
       S.place = 1;
       S.score += 1000;
+      S.events.push({ t: "over", win: true });
+    } else if (S.attack && (S.attack.splits.push(S.attack.t), S.wave >= S.attack.waves)) {
+      S.fighters = [p];
+      S.projs = [];
+      S.zones = [];
+      S.score += 200 * S.wave + Math.max(0, Math.round(6000 - S.attack.t * 20));
+      S.phase = "over";
+      S.winner = true;
       S.events.push({ t: "over", win: true });
     } else {
       S.fighters = [p];
@@ -3609,6 +3645,76 @@ function quickStep(S: State, dt: number) {
     const lost = sq[0]!.filter((f) => !f.alive).length;
     S.score += downed * 300 + (S.winner ? 1000 + (3 - lost) * 300 : 0);
     S.events.push({ t: "over", win: S.winner });
+  }
+}
+
+/** Boss Raid: you against one boss. Below 66% and 33% of its HP the boss shields itself, calls minions and fights faster; past the time limit it hits harder and harder. */
+export function newRaidGame(speciesId: string, opts: NewGameOptions, spec: RaidSpec): State {
+  const S = newGame("survival", speciesId, opts);
+  S.wave = 1;
+  buildStage(S, spec.arena);
+  const f = makeFighter(S, speciesOf(spec.boss), 1, false, W - 230 * K, CY, { hp: spec.hp, dmg: spec.dmg }, true);
+  f.face = Math.PI;
+  S.fighters.push(f);
+  S.raid = { boss: f.id, name: f.sp.name, max: f.maxHp, phase: 1, limit: spec.limit, enrage: 0, dealt: 0 };
+  unstick(S);
+  S.phase = "intro";
+  S.introT = 1.8;
+  S.events.push({ t: "wave", n: 1, boss: true });
+  return S;
+}
+
+function raidStep(S: State, p: Fighter) {
+  const R = S.raid!;
+  const boss = S.fighters.find((f) => f.id === R.boss);
+  if (!p.alive) {
+    S.phase = "over";
+    S.winner = false;
+    S.events.push({ t: "over", win: false });
+    return;
+  }
+  if (!boss || !boss.alive) {
+    R.dealt = R.max;
+    S.fighters = [p];
+    S.projs = [];
+    S.zones = [];
+    S.score = Math.round(R.max + Math.max(0, R.limit - S.time) * 40 + p.hp);
+    S.phase = "over";
+    S.winner = true;
+    S.events.push({ t: "over", win: true });
+    return;
+  }
+  R.dealt = Math.max(0, R.max - boss.hp);
+  S.score = Math.round(R.dealt);
+  const frac = boss.hp / boss.maxHp;
+  const ph = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+  if (ph > R.phase) {
+    R.phase = ph;
+    boss.shield = 4;
+    boss.cdMul *= 0.85;
+    if (ph === 3) boss.dmgMul *= 1.2;
+    S.events.push({ t: "shield", x: boss.x, y: boss.y });
+    S.events.push({ t: "wave", n: ph, boss: true });
+    // minions join the fight
+    const n = ph === 2 ? 2 : 3;
+    const pool = FOE_POOL.slice(0, Math.min(FOE_POOL.length, 8));
+    for (let i = 0; i < n; i++) {
+      const a = rnd(0, Math.PI * 2);
+      const x = clamp(boss.x + Math.cos(a) * 140, MARGIN + 30, W - MARGIN - 30);
+      const y = clamp(boss.y + Math.sin(a) * 140, MARGIN + 30, H - MARGIN - 30);
+      S.fighters.push(makeFighter(S, speciesOf(pool[Math.floor(Math.random() * pool.length)]!), 1, false, x, y, { hp: 0.55, dmg: 0.6 }));
+    }
+    unstick(S);
+  }
+  // past the time limit the boss gets angrier every ten seconds
+  const over = S.time - R.limit;
+  if (over > 0) {
+    const lvl = Math.floor(over / 10) + 1;
+    if (lvl > R.enrage) {
+      R.enrage = lvl;
+      boss.dmgMul *= 1.25;
+      S.events.push({ t: "wave", n: 99, boss: true });
+    }
   }
 }
 
