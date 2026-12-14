@@ -40,11 +40,11 @@ const MODES: { icon: string; name: [string, string]; text: [string, string] }[] 
 
 const TIPS: [string, string][] = [
   ["দাঁড়িয়ে থাকবেন না — চলন্ত লক্ষ্যে বড় আক্রমণ কম লাগে।", "Never stand still: big attacks miss moving targets."],
-  ["ডজ শত্রুর আক্রমণ শুরুর ঠিক মুহূর্তে দিলে পারফেক্ট ডজ হয়, কুলডাউনও কমে।", "Dodge right as an attack lands for a perfect dodge."],
-  ["ক্রোধ বার ভরলে আলটিমেট রাখুন সেই মুহূর্তের জন্য যখন শত্রুর HP কম।", "Save your ultimate for when the foe is low."],
-  ["গিমিক (মেগা, টেরা…) একবারই; ঝুঁকিপূর্ণ মুহূর্তের আগে নয়, লড়াইয়ের মাঝামাঝি ব্যবহার করুন।", "Your gimmick is once per fight: use it in the middle of the fight, not at the start."],
+  ["ডজ শত্রুর আক্রমণ লাগার ঠিক মুহূর্তে দিলে পারফেক্ট ডজ হয়।", "Dodge right as an attack lands for a perfect dodge."],
+  ["আলটিমেট রাখুন সেই মুহূর্তের জন্য যখন শত্রুর HP কম।", "Save your ultimate for when the foe is low."],
+  ["গিমিক (মেগা, টেরা…) প্রতি লড়াইয়ে একবার; লড়াইয়ের মাঝামাঝি ব্যবহার করুন।", "Your gimmick is once per fight: use it in the middle of the fight, not at the start."],
   ["টাইপ চার্ট দেখে চাল বেছে নিন: সুবিধাজনক টাইপে ক্ষতি অনেক বেশি।", "Check the type chart: super-effective hits do far more damage."],
-  ["পার্কে ভাগ্যের চেয়ে মিল গুরুত্বপূর্ণ — বেঁচে থাকার পার্ক আগে, ক্ষতির পার্ক পরে।", "Pick perks that fit: survival first, damage after."],
+  ["পার্কে বেঁচে থাকার পার্ক আগে, ক্ষতির পার্ক পরে নিন।", "Pick perks that fit: survival first, damage after."],
 ];
 
 export function ArenaGuide({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -70,6 +70,7 @@ export function ArenaGuide({ open, onClose }: { open: boolean; onClose: () => vo
     ["tips", t("কৌশল", "Tips")],
   ];
   const card: React.CSSProperties = { display: "grid", gridTemplateColumns: "34px 1fr", gap: 10, padding: "10px 12px", marginBottom: 8, borderRadius: 12, background: "rgba(230,221,208,.05)", border: "1px solid rgba(230,221,208,.1)" };
+  const col = (ty: string) => (TYPE_COLOR as Record<string, string>)[ty];
   return (
     <div className="am-wrap" role="dialog" aria-modal="true" aria-label={t("গাইড", "Guide")} onClick={onClose}>
       <style>{MANUAL_CSS}</style>
@@ -104,17 +105,15 @@ export function ArenaGuide({ open, onClose }: { open: boolean; onClose: () => vo
               <p className="am-note">{t("প্রতিটি টাইপ যাদের বিরুদ্ধে বেশি ক্ষতি করে (২×)।", "What each type hits for double damage.")}</p>
               {STRONG.map(([ty, list]) => (
                 <div key={ty} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, padding: "5px 0", borderBottom: "1px solid rgba(230,221,208,.07)" }}>
-                  <span style={{ width: 84, fontWeight: 700, color: (TYPE_COLOR as Record<string, string>)[ty] ?? "inherit" }}>{ty}</span>
+                  <span style={{ width: 84, fontWeight: 700, color: col(ty) }}>{ty}</span>
                   {list.length === 0 ? <small style={{ opacity: 0.6 }}>{t("কারও বিরুদ্ধে বিশেষ সুবিধা নেই", "no special advantage")}</small> : list.map((d) => (
-                    <span key={d} style={{ padding: "2px 9px", borderRadius: 99, fontSize: 12, background: "rgba(230,221,208,.08)", borderLeft: `3px solid ${(TYPE_COLOR as Record<string, string>)[d] ?? "#999"}` }}>{d}</span>
+                    <span key={d} style={{ padding: "2px 9px", borderRadius: 99, fontSize: 12, background: "rgba(230,221,208,.08)", borderLeft: `3px solid ${col(d) ?? "#999"}` }}>{d}</span>
                   ))}
                 </div>
               ))}
             </>
           ) : null}
-          {tab === "tips" ? (
-            <ul>{TIPS.map((x, i) => <li key={i} style={{ marginBottom: 8 }}>{t(x[0], x[1])}</li>)}</ul>
-          ) : null}
+          {tab === "tips" ? <ul>{TIPS.map((x, i) => <li key={i} style={{ marginBottom: 8 }}>{t(x[0], x[1])}</li>)}</ul> : null}
         </div>
       </div>
     </div>

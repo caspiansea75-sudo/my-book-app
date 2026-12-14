@@ -7,6 +7,7 @@ import { MusicControl } from "@/components/pokemon/arena-music-control";
 import { aimHandlers, currentAim, type AimCtl } from "@/components/pokemon/aim-pad";
 import { createPad } from "@/components/pokemon/arena-gamepad";
 import { ArenaManual } from "@/components/pokemon/arena-manual";
+import { ArenaGuide } from "@/components/pokemon/arena-guide";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
 import { MovePicker, loadMoves, saveMoves } from "@/components/pokemon/move-picker";
 import { TrainPanel, type TrainHud } from "@/components/pokemon/arena-train";
@@ -121,6 +122,7 @@ export function ArenaBrawl() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [paused, setPaused] = useState(false);
   const [manual, setManual] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [padName, setPadName] = useState("");
   const [padNote, setPadNote] = useState(false);
   /** What the controller code needs from the parts of this component that are defined further down. */
@@ -981,9 +983,11 @@ export function ArenaBrawl() {
   if (!inGame) {
     return (
       <div className="ab-menu">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+          <button type="button" className="ab-btn ghost" onClick={() => setGuide(true)}>{t("গাইড", "Guide")}</button>
           <button type="button" className="ab-btn ghost" onClick={() => setManual(true)}>{t("নির্দেশিকা ও কন্ট্রোল", "How to play & controls")}</button>
         </div>
+        <ArenaGuide open={guide} onClose={() => setGuide(false)} />
         <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
         <div className="ab-modes">
           <div style={{ gridColumn: "1 / -1", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", opacity: 0.7, margin: "6px 2px 0" }}>{t("ক্লাসিক", "Classic")}</div>
