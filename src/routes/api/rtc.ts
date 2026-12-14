@@ -21,7 +21,14 @@ async function authorise(request: Request, room: string, peer: string) {
   if (!m) return null;
   const sql = await getSql();
   const ok = await sql`select 1 from arena_room_players where room_id = ${Number(m[1])} and member_id = ${me.id}`;
-  return ok.length ? me : null;
+  if (ok.length) return me;
+  // a spectator of a running match may join its connection (the table only exists once somebody has watched)
+  try {
+    const w = await sql`select 1 from arena_watchers where room_id = ${Number(m[1])} and member_id = ${me.id} and seen_at > now() - interval '60 seconds'`;
+    return w.length ? me : null;
+  } catch {
+    return null;
+  }
 }
 
 export const Route = createFileRoute("/api/rtc")({

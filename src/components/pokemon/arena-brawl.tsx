@@ -7,6 +7,7 @@ import { MusicControl } from "@/components/pokemon/arena-music-control";
 import { aimHandlers, currentAim, type AimCtl } from "@/components/pokemon/aim-pad";
 import { createPad } from "@/components/pokemon/arena-gamepad";
 import { ArenaManual } from "@/components/pokemon/arena-manual";
+import { ArenaGuide } from "@/components/pokemon/arena-guide";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
 import { MovePicker, loadMoves, saveMoves } from "@/components/pokemon/move-picker";
 import { TrainPanel, type TrainHud } from "@/components/pokemon/arena-train";
@@ -16,6 +17,7 @@ import { abilityDef } from "@/lib/pokemon/arena-abilities";
 import { TypeIcon } from "@/components/pokemon/type-icons";
 import { Sprite, useT } from "@/components/pokemon/ui";
 import { ALL_GYMS, gymOpen, loadBadges, saveBadges } from "@/lib/pokemon/arena-gyms";
+import { dailyBoardGet, dailySubmit, type DailyBoard } from "@/lib/arena-daily-api";
 import { TWISTS, applyTwist, dailyDate, loadDaily, makeDaily, saveDaily } from "@/lib/pokemon/arena-daily";
 import { DRAFT_FIGHTS, applyDraft, draftChoices, draftFoes, draftRewards, loadDraft, newDraftRun, saveDraft, takeDraftReward, type DraftRun } from "@/lib/pokemon/arena-draft";
 import { ATTACK_WAVES, RAID_BOSSES, newAttackGame, newRaidGame } from "@/lib/pokemon/arena-engine";
@@ -120,6 +122,7 @@ export function ArenaBrawl() {
   const [hud, setHud] = useState<Hud | null>(null);
   const [paused, setPaused] = useState(false);
   const [manual, setManual] = useState(false);
+  const [guide, setGuide] = useState(false);
   const [padName, setPadName] = useState("");
   const [padNote, setPadNote] = useState(false);
   /** What the controller code needs from the parts of this component that are defined further down. */
@@ -166,6 +169,7 @@ export function ArenaBrawl() {
   const [daily, setDaily] = useState(false);
   const [dailyInfo, setDailyInfo] = useState<{ time: number; left: number; best: { time: number; left: number }; win: boolean } | null>(null);
   const [dailyDay, setDailyDay] = useState(() => makeDaily());
+  const [dailyBoard, setDailyBoard] = useState<DailyBoard | null>(null);
   const [dailyBest, setDailyBest] = useState<{ time: number; left: number } | null>(null);
   useEffect(() => {
     const d = makeDaily(dailyDate());
@@ -179,6 +183,13 @@ export function ArenaBrawl() {
   useEffect(() => { try { setAttackBest(Number(localStorage.getItem("arena-attack-v1")) || 0); } catch { /* storage unavailable */ } }, []);
   const [raid, setRaid] = useState(false);
   /** the finish callback has no dependencies, so it reads these through a ref */
+  // the scoreboard of today's challenge, loaded when its menu card is open
+  useEffect(() => {
+    if (!(mode === "quick" && daily)) return;
+    let gone = false;
+    void dailyBoardGet({ data: { day: dailyDay.date } }).then((b) => { if (!gone) setDailyBoard(b); }).catch(() => undefined);
+    return () => { gone = true; };
+  }, [mode, daily, dailyDay.date]);
   const live = useRef({ daily: false, day: "", raidId: "" });
   const [raidSel, setRaidSel] = useState(0);
   live.current = { daily, day: dailyDay.date, raidId: RAID_BOSSES[raidSel]?.id ?? "" };
@@ -486,6 +497,8 @@ export function ArenaBrawl() {
         const best = S.winner ? saveDaily(day, { time: Math.round(S.time), left }) : loadDaily(day) ?? { time: 0, left: 0 };
         setDailyBest(S.winner || loadDaily(day) ? best : null);
         setDailyInfo({ time: Math.round(S.time), left, best, win: S.winner });
+        // the shared scoreboard (silently skipped when offline or not signed in)
+        if (S.winner && left >= 1) void dailySubmit({ data: { day, left, time: Math.round(S.time) } }).then(setDailyBoard).catch(() => undefined);
       }
       const run = eliteRun.current;
       if (run) {
@@ -970,9 +983,17 @@ export function ArenaBrawl() {
   if (!inGame) {
     return (
       <div className="ab-menu">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
-          <button type="button" className="ab-btn ghost" onClick={() => setManual(true)}>{t("নির্দেশিকা ও কন্ট্রোল", "How to play & controls")}</button>
-        </div>
+        <header className="ab-hero">
+          <div className="ab-hero-t">
+            <span className="ab-hero-eye">{t("রিয়েল-টাইম পোকেমন লড়াই", "REAL-TIME POKÉMON BATTLES")}</span>
+            <h2>{t("অ্যারেনা ব্রল", "Arena Brawl")}</h2>
+          </div>
+          <div className="ab-hero-b">
+            <button type="button" className="ab-pill" onClick={() => setGuide(true)}><span aria-hidden>📖</span> {t("গাইড", "Guide")}</button>
+            <button type="button" className="ab-pill" onClick={() => setManual(true)}><span aria-hidden>🎮</span> {t("কীভাবে খেলবেন", "How to play")}</button>
+          </div>
+        </header>
+        <ArenaGuide open={guide} onClose={() => setGuide(false)} />
         <ArenaManual open={manual} onClose={() => setManual(false)} pad={padName} />
         <div className="ab-modes">
           <div style={{ gridColumn: "1 / -1", fontSize: 12, letterSpacing: ".08em", textTransform: "uppercase", opacity: 0.7, margin: "6px 2px 0" }}>{t("ক্লাসিক", "Classic")}</div>
@@ -1074,6 +1095,14 @@ export function ArenaBrawl() {
                       <small style={{ display: "block" }}>{t("আপনার টিম: ", "Your team: ")}{dailyDay.picks.map((p) => speciesOf(p.species).name).join(", ")}</small>
                       <small style={{ display: "block" }}>{t("প্রতিপক্ষ: ", "Opponent: ")}{dailyDay.foeNames.join(", ")}</small>
                       <small style={{ display: "block" }}>{dailyBest ? `${t("আজকের সেরা: ", "Best today: ")}${dailyBest.left}/3 · ${dailyBest.time}s` : t("আজ এখনো জেতেননি", "Not won yet today")}</small>
+                      {dailyBoard && dailyBoard.day === dailyDay.date ? (
+                        <div style={{ marginTop: 6 }}>
+                          <small><b>{t("আজকের স্কোরবোর্ড", "Today's leaderboard")}</b> · {dailyBoard.total} {t("জন", "players")}</small>
+                          {dailyBoard.top.length === 0 ? <small style={{ display: "block" }}>{t("এখনো কেউ জেতেনি — প্রথম হোন!", "Nobody has won yet — be the first!")}</small> : null}
+                          {dailyBoard.top.map((r, k) => <small key={r.memberId} style={{ display: "block", fontWeight: r.you ? 700 : 400 }}>#{k + 1} {r.name} · {r.left}/3 · {r.time}s</small>)}
+                          {dailyBoard.mine && dailyBoard.mine.rank > 10 ? <small style={{ display: "block", fontWeight: 700 }}>#{dailyBoard.mine.rank} {dailyBoard.mine.name} · {dailyBoard.mine.left}/3 · {dailyBoard.mine.time}s</small> : null}
+                        </div>
+                      ) : null}
                     </>
                   );
                 })()}

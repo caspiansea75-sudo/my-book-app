@@ -42,7 +42,7 @@ export function ArenaManual({ open, onClose, pad }: { open: boolean; onClose: ()
 
   return (
     <div className="am-wrap" role="dialog" aria-modal="true" aria-label={t("নির্দেশিকা", "Instruction manual")} onClick={onClose}>
-      <style>{CSS}</style>
+      <style>{MANUAL_CSS}</style>
       <div className="am-box" onClick={(e) => e.stopPropagation()}>
         <header className="am-h">
           <div>
@@ -148,7 +148,7 @@ export function ArenaManual({ open, onClose, pad }: { open: boolean; onClose: ()
   );
 }
 
-const CSS = `
+export const MANUAL_CSS = `
 .am-wrap{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(6,9,14,.78);backdrop-filter:blur(4px);animation:am-in .2s ease both}
 .am-box{width:min(680px,100%);max-height:min(640px,100%);display:flex;flex-direction:column;background:#141922;color:#e6ddd0;border:1px solid rgba(230,221,208,.14);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.5);overflow:hidden;animation:am-up .28s cubic-bezier(.2,.7,.2,1) both}
 .am-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px 10px}

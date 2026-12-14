@@ -1044,7 +1044,7 @@ function trainStep(S: State, dt: number) {
 export type MpPlayer = { member: number; name: string; species: string; gimmick?: GimmickKind; mega?: string; tera?: string; moves?: string[]; ability?: string; /** Team Battle: 0 = Team A (left), 1 = Team B (right). */ team?: number };
 
 /** A battle royale between 2-5 members: every fighter is steered by a person, nobody else is in the arena. */
-export function newMpGame(players: MpPlayer[], mode: Mode = "royale", teamBattle = false): State {
+export function newMpGame(players: MpPlayer[], mode: Mode = "royale", teamBattle = false, perSide = 3): State {
   const first = players[0]!;
   const S = newGame(mode, first.species, { gimmick: first.gimmick, mega: first.mega, tera: first.tera });
   // newGame made the first human and four computer fighters: keep only the humans
@@ -1052,7 +1052,7 @@ export function newMpGame(players: MpPlayer[], mode: Mode = "royale", teamBattle
   S.nextId = 1;
   S.mp = true;
   const n = players.length;
-  if (teamBattle) return newTeamBattle(S, players);
+  if (teamBattle) return newTeamBattle(S, players, perSide);
   players.forEach((pl, i) => {
     const a = (i / n) * Math.PI * 2 - Math.PI / 2;
     // royale: everybody on their own team around the ring. Co-op: one team in a line on the left.
@@ -1076,16 +1076,16 @@ export function newMpGame(players: MpPlayer[], mode: Mode = "royale", teamBattle
 }
 
 /** Team Battle (3v3): people on two sides; seats nobody fills are played by the computer, so each side always has three. */
-function newTeamBattle(S: State, players: MpPlayer[]): State {
+function newTeamBattle(S: State, players: MpPlayer[], perSide = 3): State {
   const sides: MpPlayer[][] = [[], []];
   players.forEach((pl, i) => sides[pl.team === 1 || (pl.team === undefined && i % 2 === 1) ? 1 : 0]!.push(pl));
   const taken = new Set(players.map((p) => p.species));
   const pool = ROSTER.filter((x) => !taken.has(x.id) && !x.unlock);
   for (const team of [0, 1]) {
     const mine = sides[team]!;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < perSide; i++) {
       const x = team === 0 ? 230 * K : W - 230 * K;
-      const y = CY + (i - 1) * 130 * K;
+      const y = CY + (i - (perSide - 1) / 2) * 130 * K;
       const pl = mine[i];
       if (pl) {
         const f = makeFighter(S, speciesOf(pl.species), team, true, x, y);
@@ -3317,6 +3317,29 @@ export function step(S: State, input: Input, realDt: number, others?: Map<number
   // ---- end of a co-op wave, or of the co-op run
   if (S.mp && S.mode === "survival") {
     const humans = S.fighters.filter((f) => f.isPlayer);
+    if (S.raid) {
+      // Co-op Boss Raid: the team wins when the boss falls and loses when everybody is down (nobody is picked back up)
+      if (S.phase !== "fight") return;
+      const boss = S.fighters.find((f) => f.id === S.raid!.boss);
+      if (humans.every((f) => !f.alive)) {
+        S.phase = "over";
+        S.winner = false;
+        S.events.push({ t: "over", win: false });
+      } else if (!boss || !boss.alive) {
+        S.raid.dealt = S.raid.max;
+        S.fighters = humans;
+        S.projs = [];
+        S.zones = [];
+        S.score = Math.round(S.raid.max + Math.max(0, S.raid.limit - S.time) * 40);
+        S.phase = "over";
+        S.winner = true;
+        S.events.push({ t: "over", win: true });
+      } else {
+        raidPhases(S, boss);
+        S.wave = S.raid.phase; // the guests only get the snapshot header, so the phase travels in the wave number
+      }
+      return;
+    }
     if (humans.every((f) => !f.alive)) {
       S.phase = "over";
       S.winner = false;
@@ -3664,6 +3687,23 @@ export function newRaidGame(speciesId: string, opts: NewGameOptions, spec: RaidS
   return S;
 }
 
+/** Co-op Boss Raid: a team of members against one boss that has more HP the more of them there are. */
+export function newMpRaid(players: MpPlayer[], spec: RaidSpec): State {
+  const S = newMpGame(players, "survival");
+  const n = players.length;
+  S.wave = 1;
+  buildStage(S, spec.arena);
+  const f = makeFighter(S, speciesOf(spec.boss), 1, false, W - 230 * K, CY, { hp: spec.hp * (1 + 0.7 * (n - 1)), dmg: spec.dmg * (1 + 0.1 * (n - 1)) }, true);
+  f.face = Math.PI;
+  S.fighters.push(f);
+  S.raid = { boss: f.id, name: f.sp.name, max: f.maxHp, phase: 1, limit: spec.limit + 20 * (n - 1), enrage: 0, dealt: 0 };
+  unstick(S);
+  S.phase = "intro";
+  S.introT = 1.8;
+  S.events.push({ t: "wave", n: 1, boss: true });
+  return S;
+}
+
 function raidStep(S: State, p: Fighter) {
   const R = S.raid!;
   const boss = S.fighters.find((f) => f.id === R.boss);
@@ -3684,6 +3724,12 @@ function raidStep(S: State, p: Fighter) {
     S.events.push({ t: "over", win: true });
     return;
   }
+  raidPhases(S, boss);
+}
+
+/** Boss Raid, shared by the solo and the co-op version: the damage dealt, the phases (shield, minions) and the enrage. */
+function raidPhases(S: State, boss: Fighter) {
+  const R = S.raid!;
   R.dealt = Math.max(0, R.max - boss.hp);
   S.score = Math.round(R.dealt);
   const frac = boss.hp / boss.maxHp;

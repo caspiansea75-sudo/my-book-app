@@ -8,17 +8,21 @@ import { aimHandlers, currentAim } from "@/components/pokemon/aim-pad";
 import { createPad } from "@/components/pokemon/arena-gamepad";
 import { ArenaManual } from "@/components/pokemon/arena-manual";
 import { RankedPanel } from "@/components/pokemon/arena-ranked";
+import { TourneyPanel } from "@/components/pokemon/arena-tourney";
+import { DraftPanel } from "@/components/pokemon/arena-dbattle";
+import { tourneyReport } from "@/lib/arena-tourney-api";
 import { rankedDone, rankedReport, type RankedResult } from "@/lib/arena-ranked-api";
+import { ranked2Done, ranked2Report } from "@/lib/arena-ranked2-api";
 import { RosterPicker } from "@/components/pokemon/roster-picker";
 import { MovePicker, loadMoves, saveMoves } from "@/components/pokemon/move-picker";
 import { TypeIcon } from "@/components/pokemon/type-icons";
 import { Sprite, useT } from "@/components/pokemon/ui";
-import { arenaCreate, arenaJoin, arenaLeave, arenaLobby, arenaNextRound, arenaPickSet, arenaRematch, arenaReport, arenaRoomGet, arenaSeatSet, arenaStart, type ArenaLobby, type ArenaMode, type ArenaPick, type ArenaRoomView, type ArenaSeat } from "@/lib/arena-room-api";
+import { arenaCreate, arenaJoin, arenaLeave, arenaLobby, arenaNextRound, arenaPickSet, arenaRematch, arenaReport, arenaRoomGet, arenaSeatSet, arenaStart, arenaWatchGet, arenaWatchLeave, arenaWatchList, type ArenaWatchItem, type ArenaLobby, type ArenaMode, type ArenaPick, type ArenaRoomView, type ArenaSeat } from "@/lib/arena-room-api";
 import { PERK_BN } from "@/components/pokemon/arena-brawl";
 import { mobilityOf } from "@/lib/pokemon/arena-mobility";
 import { GIMMICKS, MEGAS, gimInfo, isOriginSpecies, MOVES, PERKS, ROSTER, TERA_TYPES, gimmicksFor, speciesOf, type GimmickKind } from "@/lib/pokemon/arena-data";
 import type { QuickPick } from "@/lib/pokemon/arena-engine";
-import { ARENA, applyPerk, begin, moveOf, newMpGame, newMpQuick, nextWave, noInput, predictMove, squadView, step, type Ev, type Fighter, type Input, type State } from "@/lib/pokemon/arena-engine";
+import { ARENA, RAID_BOSSES, applyPerk, begin, moveOf, newMpGame, newMpQuick, newMpRaid, nextWave, noInput, predictMove, squadView, step, type Ev, type Fighter, type Input, type State } from "@/lib/pokemon/arena-engine";
 import { InputReceiver, InputSender, SnapshotDecoder, SnapshotEncoder, type InputMsg, type Snap } from "@/lib/pokemon/arena-net";
 import { P2PRoom } from "@/lib/multiplayer";
 import { useMe } from "@/lib/use-me";
@@ -95,6 +99,9 @@ const loadSquad = (): ArenaPick[] => {
     return DEFAULT_SQUAD;
   }
 };
+/** A drafted squad (Draft Battle) that is used for the next fight instead of the one you built; cleared when you leave the room. */
+let squadOverride: ArenaPick[] | null = null;
+const mySquad = (): ArenaPick[] => (squadOverride && squadOverride.length === 3 ? squadOverride : loadSquad());
 const saveSquad = (s: ArenaPick[]) => {
   try {
     localStorage.setItem(SQUAD_KEY, JSON.stringify(s));
@@ -167,6 +174,9 @@ export function ArenaMulti() {
   const [pick, setPickState] = useState<ArenaPick>(DEFAULT_PICK);
   const [max, setMax] = useState(4);
   const [mode, setMode] = useState<ArenaMode>("royale");
+  /** Co-op with a boss instead of waves: a room with 2 "rounds" is a Boss Raid (a co-op room otherwise has 1), so no new database column is needed. */
+  const [raidOn, setRaidOn] = useState(false);
+
   const [squad, setSquadState] = useState<ArenaPick[]>(DEFAULT_SQUAD);
   const [slot, setSlotIdx] = useState(0);
   const [err, setErr] = useState("");
@@ -176,8 +186,18 @@ export function ArenaMulti() {
   const [rankedRoom, setRankedRoom] = useState<number | null>(null);
   /** A ranked match starts by itself, with no tap, and a browser only allows full screen and landscape after a tap: so ask for one first. */
   const [rankedGo, setRankedGo] = useState<number | null>(null);
+  /** The room of a tournament match (its result moves the bracket on, not a rating). */
+  const [tourneyRoom, setTourneyRoom] = useState<number | null>(null);
+  /** a match being watched as a spectator */
+  const [watching, setWatching] = useState<ArenaRoomView | null>(null);
+  /** re-watching the last fight */
+  const [replaying, setReplaying] = useState(false);
+  /** The room of a Ranked 2v2 match (its result moves the 2v2 ratings). */
+  const [ranked2Room, setRanked2Room] = useState<number | null>(null);
+  /** The room of a Draft Battle (it starts by itself like a ranked match, with the drafted squads). */
+  const [draftRoom, setDraftRoom] = useState<number | null>(null);
   const [gateLeft, setGateLeft] = useState(15);
-  const gate = !!room && room.status === "playing" && rankedRoom === room.id && rankedGo !== room.id;
+  const gate = !!room && room.status === "playing" && (rankedRoom === room.id || ranked2Room === room.id || tourneyRoom === room.id || draftRoom === room.id) && rankedGo !== room.id;
   useEffect(() => {
     if (!gate) return;
     setGateLeft(15);
@@ -202,6 +222,10 @@ export function ArenaMulti() {
     if (room) setRankedGo(room.id);
   };
 
+  // a drafted squad is only for the fight it was drafted for
+  useEffect(() => {
+    if (!roomId) squadOverride = null;
+  }, [roomId]);
   useEffect(() => setPickState(loadPick()), []);
   useEffect(() => setSquadState(loadSquad()), []);
 
@@ -305,10 +329,28 @@ export function ArenaMulti() {
   const leave = useCallback(async () => {
     if (roomId) await arenaLeave({ data: { id: roomId } }).catch(() => undefined);
     if (rankedRoom) void rankedDone().catch(() => undefined);
+    if (ranked2Room) void ranked2Done().catch(() => undefined);
+    setRanked2Room(null);
     setRankedRoom(null);
+    setTourneyRoom(null);
+    setDraftRoom(null);
+    squadOverride = null;
     setRoom(null);
     setLobby(null);
-  }, [roomId, rankedRoom]);
+  }, [roomId, rankedRoom, ranked2Room]);
+
+  // watching: say "still here" every few seconds (it also keeps the connection allowed) and stop when the match is over
+  const watchId = watching?.id ?? null;
+  useEffect(() => {
+    if (watchId === null) return;
+    const iv = setInterval(() => {
+      void arenaWatchGet({ data: { id: watchId } }).then((v) => { if (!v) setWatching(null); }).catch(() => undefined);
+    }, 8000);
+    return () => {
+      clearInterval(iv);
+      void arenaWatchLeave({ data: { id: watchId } }).catch(() => undefined);
+    };
+  }, [watchId]);
 
   // leaving the page leaves the room
   useEffect(() => {
@@ -331,6 +373,14 @@ export function ArenaMulti() {
     );
   }
 
+  if (replaying && lastReplay) {
+    return <MpGame key="replay" spectator replay={lastReplay} init={lastReplay.init} live={lastReplay.init} onLeave={() => { setReplaying(false); void leave(); }} onRematch={() => undefined} onReport={() => undefined} onNext={() => undefined} />;
+  }
+
+  if (watching) {
+    return <MpGame key={`w${watching.rtcRoom}`} spectator init={watching} live={watching} onLeave={() => setWatching(null)} onRematch={() => undefined} onReport={() => undefined} onNext={() => undefined} />;
+  }
+
   if (room?.status === "playing") {
     return (
       <MpGame
@@ -338,10 +388,11 @@ export function ArenaMulti() {
         init={room}
         live={room}
         onLeave={leave}
-        onResult={rankedRoom === room.id ? (won) => rankedReport({ data: { roomId: room.id, won } }) : undefined}
+        onResult={rankedRoom === room.id ? (won) => rankedReport({ data: { roomId: room.id, won } }) : ranked2Room === room.id ? (won) => ranked2Report({ data: { roomId: room.id, won } }) : tourneyRoom === room.id ? (won) => tourneyReport({ data: { roomId: room.id, won } }) : undefined}
         onRematch={() => run(async () => setRoom(await arenaRematch({ data: { id: room.id } })))}
         onReport={(results) => void arenaReport({ data: { id: room.id, round: room.round, results } }).then(setRoom).catch(() => undefined)}
         onNext={() => void arenaNextRound({ data: { id: room.id } }).then(setRoom).catch(() => undefined)}
+        onReplay={() => setReplaying(true)}
       />
     );
   }
@@ -352,7 +403,7 @@ export function ArenaMulti() {
     return (
       <div className="ab-menu am">
         <div className="am-head">
-          <h3>{t("অপেক্ষার ঘর", "Waiting room")} · {room.seats.length}/{room.max} · {room.mode === "coop" ? t("টিম সারভাইভাল", "Co-op Survival") : room.mode === "team" ? t("টিম ব্যাটল ৩ বনাম ৩", "Team Battle 3v3") : room.mode === "quick" ? t("কুইক ব্যাটল ৩ বনাম ৩", "Quick Battle 3v3") : t("ব্যাটল রয়্যাল · ৩ রাউন্ড", "Battle Royale · 3 rounds")}</h3>
+          <h3>{t("অপেক্ষার ঘর", "Waiting room")} · {room.seats.length}/{room.max} · {room.mode === "coop" ? (room.rounds === 2 ? t("কো-অপ বস রেইড", "Co-op Boss Raid") : t("টিম সারভাইভাল", "Co-op Survival")) : room.mode === "team" ? t("টিম ব্যাটল ৩ বনাম ৩", "Team Battle 3v3") : room.mode === "quick" ? t("কুইক ব্যাটল ৩ বনাম ৩", "Quick Battle 3v3") : t("ব্যাটল রয়্যাল · ৩ রাউন্ড", "Battle Royale · 3 rounds")}</h3>
           <p>{isHost ? t("কমপক্ষে ২ জন হলে শুরু করুন। বন্ধুরা এই পাতার “অনলাইন” ট্যাব থেকে রুমটি দেখে ঢুকতে পারবে।", "Start when at least 2 are in. Friends find this room under the Online tab of this page.") : t("হোস্ট শুরু করলে লড়াই শুরু হবে।", "The fight starts when the host starts it.")}</p>
         </div>
         {room.mode === "team" ? (
@@ -410,6 +461,42 @@ export function ArenaMulti() {
           void arenaRoomGet({ data: { id } }).then((v) => v && setRoom(v)).catch((e) => setErr(msg(e)));
         }}
       />
+      <RankedPanel
+        pick={squad[0]!}
+        t={t}
+        kind="2v2"
+        onError={setErr}
+        onMatched={(id) => {
+          setRanked2Room(id);
+          void arenaRoomGet({ data: { id } }).then((v) => v && setRoom(v)).catch((e) => setErr(msg(e)));
+        }}
+      />
+      <TourneyPanel
+        pick={squad[0]!}
+        t={t}
+        onError={setErr}
+        onFight={(id) => {
+          setTourneyRoom(id);
+          void arenaRoomGet({ data: { id } }).then((v) => v && setRoom(v)).catch((e) => setErr(msg(e)));
+        }}
+      />
+      <DraftPanel
+        t={t}
+        onError={setErr}
+        onFight={(id, sq) => {
+          squadOverride = sq;
+          setDraftRoom(id);
+          void arenaRoomGet({ data: { id } }).then((v) => v && setRoom(v)).catch((e) => setErr(msg(e)));
+        }}
+      />
+      <WatchPanel t={t} onError={setErr} onOpen={setWatching} />
+      {lastReplay && lastReplay.msgs.length > 60 ? (
+        <div className="am-create">
+          <b>{t("সর্বশেষ লড়াইয়ের রিপ্লে", "Replay of your last fight")}</b>
+          <small>{lastReplay.title} · {Math.round((lastReplay.msgs[lastReplay.msgs.length - 1]?.t ?? 0) / 1000)}s</small>
+          <div className="ab-row"><button type="button" className="ab-btn ghost" onClick={() => setReplaying(true)}>{t("রিপ্লে দেখুন", "Watch replay")}</button></div>
+        </div>
+      ) : null}
       <div className="am-create">
         <b>{t("নতুন রুম", "New room")}</b>
         <div className="ab-modes">
@@ -425,9 +512,13 @@ export function ArenaMulti() {
             <b>{t("টিম ব্যাটল ৩ বনাম ৩", "Team Battle 3v3")}</b>
             <span>{t("দুই দল, প্রতি দলে ৩ জন। ফাঁকা আসনে কম্পিউটার খেলে। একদল পুরো হারলে লড়াই শেষ।", "Two teams of three. Empty seats are played by the computer. The fight ends when a whole team is down.")}</span>
           </button>
-          <button type="button" className={`ab-mode ${mode === "coop" ? "on" : ""}`} onClick={() => { setMode("coop"); setMax((m) => (m < 2 || m > 5 ? 4 : m)); }}>
+          <button type="button" className={`ab-mode ${mode === "coop" && !raidOn ? "on" : ""}`} onClick={() => { setMode("coop"); setRaidOn(false); setMax((m) => (m < 2 || m > 5 ? 4 : m)); }}>
             <b>{t("টিম সারভাইভাল", "Co-op Survival")}</b>
             <span>{t("সবাই মিলে ওয়েভের বিরুদ্ধে। পড়ে গেলে পরের ওয়েভে সঙ্গীরা উঠে দাঁড়ায়। প্রতি ওয়েভের পর সবাই একটি পার্ক নেয়।", "Team up against the waves. Fallen teammates get back up next wave. Everyone picks a perk after each wave.")}</span>
+          </button>
+          <button type="button" className={`ab-mode ${mode === "coop" && raidOn ? "on" : ""}`} onClick={() => { setMode("coop"); setRaidOn(true); setMax((m) => (m < 2 || m > 5 ? 4 : m)); }}>
+            <b>{t("কো-অপ বস রেইড", "Co-op Boss Raid")}</b>
+            <span>{t("২–৫ জন মিলে একটি বিশাল বসের বিরুদ্ধে। বস ঢাল তোলে ও সাগরেদ ডাকে; সময় শেষ হলে আরও ক্ষিপ্ত। সবাই পড়ে গেলে হার।", "2 to 5 members against one huge boss. It shields up and calls minions, and gets angrier past the time limit. Everyone down means defeat.")}</span>
           </button>
         </div>
         <div className="ab-chips" style={mode === "quick" ? { display: "none" } : undefined}>
@@ -435,7 +526,7 @@ export function ArenaMulti() {
             <button key={n} type="button" className={`ab-chip ${max === n ? "on" : ""}`} onClick={() => setMax(n)}>{n} {t("জন", "players")}</button>
           ))}
         </div>
-        <button type="button" className="ab-btn" disabled={busy} onClick={() => run(async () => setRoom(await arenaCreate({ data: { max: mode === "quick" ? 2 : max, mode, pick: mode === "quick" ? squad[0]! : pick } })))}>{t("রুম খুলুন", "Create room")}</button>
+        <button type="button" className="ab-btn" disabled={busy} onClick={() => run(async () => setRoom(await arenaCreate({ data: { max: mode === "quick" ? 2 : max, mode, raid: mode === "coop" && raidOn, pick: mode === "quick" ? squad[0]! : pick } })))}>{t("রুম খুলুন", "Create room")}</button>
       </div>
       {err ? <div className="am-err">{err}</div> : null}
       <div className="am-rooms">
@@ -501,18 +592,29 @@ function Standings({ live, done, final }: { live: ArenaRoomView; done: boolean; 
   );
 }
 
-type Hud = { fin: number; pill: "prep" | "ult" | "finish" | "recharge" | null; phase: State["phase"]; perks: string[]; wave: number; score: number; foes: number; name: string; hp: number; ghost: number; max: number; moves: { id: string; name: string; type: string }[]; cds: number[]; cdLeft: number[]; dodge: number; dodgeLeft: number; mov: number; movLeft: number; movName: string; movIcon: string; movType: string; movDesc: string; movOn: boolean; movAlt: { icon: string; name: string; type: string } | null; ult: number; gimmick: GimmickKind; origin?: string | false; gimmickT: number; alive: number; total: number; storm: boolean; squad?: { sp: string; name: string; hp: number; max: number; alive: boolean; active: boolean }[]; foeSquad?: { hp: number; max: number; alive: boolean; active: boolean }[]; swapCd?: number };
+type Hud = { fin: number; pill: "prep" | "ult" | "finish" | "recharge" | null; phase: State["phase"]; perks: string[]; wave: number; score: number; foes: number; name: string; hp: number; ghost: number; max: number; moves: { id: string; name: string; type: string }[]; cds: number[]; cdLeft: number[]; dodge: number; dodgeLeft: number; mov: number; movLeft: number; movName: string; movIcon: string; movType: string; movDesc: string; movOn: boolean; movAlt: { icon: string; name: string; type: string } | null; ult: number; gimmick: GimmickKind; origin?: string | false; gimmickT: number; alive: number; total: number; storm: boolean; boss?: { name: string; hp: number; max: number }; squad?: { sp: string; name: string; hp: number; max: number; alive: boolean; active: boolean }[]; foeSquad?: { hp: number; max: number; alive: boolean; active: boolean }[]; swapCd?: number };
 type Row = { id: number; member: number; name: string; species: string; place: number; kos: number; you: boolean; team?: number };
 
 type Wire = { k: string };
 
 let pendingFsExit: ReturnType<typeof setTimeout> | null = null;
 
-export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onResult }: { init: ArenaRoomView; live: ArenaRoomView; onLeave: () => void; onResult?: (won: boolean) => Promise<RankedResult>; onRematch: () => void; onReport: (r: { memberId: number; place: number; kos: number }[]) => void; onNext: () => void }) {
+/**
+ * The last online fight, kept in memory as the stream of messages this device saw (what the host sent, or what the host
+ * itself sent out). Playing it back feeds the same messages to the same decoder, so it looks exactly like the live fight.
+ * It lives only until the page is closed or the next fight starts.
+ */
+export type Replay = { init: ArenaRoomView; msgs: { t: number; s: Snap }[]; title: string };
+let lastReplay: Replay | null = null;
+const REPLAY_MAX = 24000;
+
+export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onResult, spectator, replay, onReplay }: { spectator?: boolean; replay?: Replay; onReplay?: () => void; init: ArenaRoomView; live: ArenaRoomView; onLeave: () => void; onResult?: (won: boolean) => Promise<RankedResult>; onRematch: () => void; onReport: (r: { memberId: number; place: number; kos: number }[]) => void; onNext: () => void }) {
   const { t } = useT();
   const me = useMe();
-  const isHost = init.hostId === init.you;
+  const isHost = !replay && init.hostId === init.you;
   const coop = init.mode === "coop";
+  /** a co-op room with two "rounds" is a Boss Raid */
+  const raid = coop && init.rounds === 2;
   const teamBattle = init.mode === "team";
   const quick = init.mode === "quick";
   const finalRound = coop || init.curRound >= init.rounds;
@@ -523,7 +625,9 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
   const [status, setStatus] = useState<"connecting" | "play" | "lost" | "empty">("connecting");
   const [hud, setHud] = useState<Hud | null>(null);
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [team, setTeam] = useState({ wave: 0, score: 0 });
+  const rpc = useRef({ t: 0, i: 0, speed: 1, paused: false, restart: false, uiAt: 0 });
+  const [rpUi, setRpUi] = useState<{ t: number; dur: number; paused: boolean; speed: number } | null>(null);
+  const [team, setTeam] = useState({ wave: 0, score: 0, win: false });
   const [ratingNote, setRatingNote] = useState<{ delta: number; rating: number } | null>(null);
   const [winTeam, setWinTeam] = useState<{ win: number; mine: number } | null>(null);
   const [out, setOut] = useState<number | null>(null);
@@ -722,7 +826,12 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
     R.setView(readView());
     R.setZoom(c.zoom);
     R.resize();
-    const meId = init.you;
+    const meId = replay ? -1 : init.you;
+    // recording of this fight (not while spectating or replaying)
+    const rec: Replay | null = spectator || replay ? null : { init, msgs: [], title: `${init.mode} · ${new Date().toLocaleTimeString()}` };
+    if (rec) lastReplay = rec;
+    const recPush = (sn: Snap) => { if (rec && rec.msgs.length < REPLAY_MAX) rec.msgs.push({ t: performance.now() - t0, s: sn }); };
+    const rp = rpc.current;
     const hostPeer = `m${init.hostId}`;
     const dec = new SnapshotDecoder();
     const enc = new SnapshotEncoder();
@@ -769,7 +878,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
       }
     };
 
-    const p2p = new P2PRoom({
+    const p2p = replay ? (new Proxy({}, { get: (_t, k) => (k === "peerList" ? () => [] : () => undefined) }) as unknown as P2PRoom) : new P2PRoom({
       room: init.rtcRoom,
       selfId: `m${meId}`,
       name: myName,
@@ -778,8 +887,9 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
         const member = Number(from.slice(1));
         if (isHost) {
           if (d.k === "hello") {
-            hellos.add(member);
-            if (quick) squadsOf.set(member, cleanSquad((d as unknown as { sq?: unknown }).sq));
+            // a spectator only wants the picture: it never counts as a player
+            if (!(d as unknown as { spec?: boolean }).spec) hellos.add(member);
+            if (quick && !(d as unknown as { spec?: boolean }).spec) squadsOf.set(member, cleanSquad((d as unknown as { sq?: unknown }).sq));
             if (S && started) p2p.send(enc.keyframe(S), from);
           } else if (d.k === "perk") {
             const fid = fidOfMember.get(member);
@@ -790,7 +900,10 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
           }
         } else if (d.k === "s" && from === hostPeer) {
           lastHeard = performance.now();
-          if (dec.apply(d as Snap)) setStatus((s) => (s === "connecting" ? "play" : s));
+          if (dec.apply(d as Snap)) {
+            recPush(d as Snap);
+            setStatus((s) => (s === "connecting" ? "play" : s));
+          }
         }
       },
     });
@@ -876,9 +989,11 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
       }
       const guest = present.find((s) => s.memberId !== meId);
       const hostSeat = seats.current.find((s) => s.memberId === meId);
-      const G = quick && guest && hostSeat
-        ? newMpQuick({ member: meId, name: hostSeat.name, picks: loadSquad() as QuickPick[] }, { member: guest.memberId, name: guest.name, picks: (squadsOf.get(guest.memberId) ?? cleanSquad(null)) as QuickPick[] }, "random")
-        : newMpGame(present.map((s) => ({ member: s.memberId, name: s.name, species: s.species, gimmick: s.gimmick as GimmickKind, mega: s.mega, tera: s.tera, moves: s.moves, team: (s.slot ?? seats.current.findIndex((x) => x.memberId === s.memberId)) % 2 })), coop ? "survival" : "royale", teamBattle);
+      const G = raid
+        ? newMpRaid(present.map((s) => ({ member: s.memberId, name: s.name, species: s.species, gimmick: s.gimmick as GimmickKind, mega: s.mega, tera: s.tera, moves: s.moves })), RAID_BOSSES[init.id % RAID_BOSSES.length]!)
+        : quick && guest && hostSeat
+        ? newMpQuick({ member: meId, name: hostSeat.name, picks: mySquad() as QuickPick[] }, { member: guest.memberId, name: guest.name, picks: (squadsOf.get(guest.memberId) ?? cleanSquad(null)) as QuickPick[] }, "random")
+        : newMpGame(present.map((s) => ({ member: s.memberId, name: s.name, species: s.species, gimmick: s.gimmick as GimmickKind, mega: s.mega, tera: s.tera, moves: s.moves, team: (s.slot ?? seats.current.findIndex((x) => x.memberId === s.memberId)) % 2 })), coop ? "survival" : "royale", teamBattle, teamBattle && init.rounds === 2 ? 2 : 3);
       begin(G);
       // the host is always the first fighter
       G.fighters.sort((a, b) => (a.member === meId ? -1 : b.member === meId ? 1 : 0));
@@ -981,12 +1096,16 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
           localEvents(evs, mine);
           if (now - lastSnap >= 33) {
             lastSnap = now;
-            p2p.broadcast(enc.encode(S, outEvents, false));
+            const sn = enc.encode(S, outEvents, false);
+            recPush(sn);
+            p2p.broadcast(sn);
             outEvents = [];
           }
           if (now - lastKey >= 1500) {
             lastKey = now;
-            p2p.send(enc.keyframe(S));
+            const kf = enc.keyframe(S);
+            recPush(kf);
+            p2p.send(kf);
           }
           // every change of phase or wave (perk screen opens, next wave starts) goes out as a complete copy a few times,
           // so nobody can stay on an old screen because a small update was lost
@@ -998,13 +1117,26 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
           V = S;
         }
       } else {
+        if (replay) {
+          // playback: feed the recorded messages in time order
+          lastHeard = now;
+          if (rp.restart) { rp.restart = false; rp.t = 0; rp.i = 0; overT = 0; rowsShown.current = false; setRows(null); (dec as unknown as { S: State }).S.fighters.length = 0; }
+          if (!rp.paused) rp.t += dt * 1000 * rp.speed;
+          let fed = false;
+          while (rp.i < replay.msgs.length && replay.msgs[rp.i]!.t <= rp.t) {
+            fed = dec.apply(structuredClone(replay.msgs[rp.i]!.s)) || fed;
+            rp.i++;
+          }
+          if (fed) setStatus((st) => (st === "connecting" ? "play" : st));
+          if (now - rp.uiAt > 200) { rp.uiAt = now; setRpUi({ t: rp.t, dur: replay.msgs[replay.msgs.length - 1]?.t ?? 0, paused: rp.paused, speed: rp.speed }); }
+        }
         if (!dec.ready && now - lastHello > 600) {
           lastHello = now;
-          p2p.send({ k: "hello", member: meId, sq: quick ? loadSquad() : undefined }, hostPeer);
+          p2p.send({ k: "hello", member: meId, spec: spectator || undefined, sq: quick && !spectator ? mySquad() : undefined }, hostPeer);
         }
         // our controls go to the host about 30 times a second
         const m = sender.next(inp, [c.held[0] || c.mouse, c.held[1], c.held[2], c.held[3]]);
-        if (now - lastSend >= 33) {
+        if (!spectator && now - lastSend >= 33) {
           lastSend = now;
           p2p.broadcast(m);
         }
@@ -1020,7 +1152,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
             if (!perksSince) perksSince = now;
             else if (now - perksSince > 5000 && now - lastHello > 2500) {
               lastHello = now;
-              p2p.send({ k: "hello", member: meId }, hostPeer);
+              p2p.send({ k: "hello", member: meId, spec: spectator || undefined }, hostPeer);
             }
           } else perksSince = 0;
         }
@@ -1047,8 +1179,8 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
         let watch: Fighter | undefined;
         let wList: Fighter[] = [];
         let wIdx = 0;
-        if (mine && !mine.alive && !quick && V.phase !== "over") {
-          wList = V.fighters.filter((f) => f.alive && f !== mine).sort((a, b) => Number(b.team === mine.team) - Number(a.team === mine.team) || Number(!!b.isPlayer) - Number(!!a.isPlayer) || a.id - b.id);
+        if ((spectator || (mine && !mine.alive && !quick)) && V.phase !== "over") {
+          wList = V.fighters.filter((f) => f.alive && f !== mine).sort((a, b) => Number(b.member === init.you) - Number(a.member === init.you) || Number(b.team === (mine?.team ?? -1)) - Number(a.team === (mine?.team ?? -1)) || Number(!!b.isPlayer) - Number(!!a.isPlayer) || a.id - b.id);
           wIdx = wList.findIndex((f) => f.id === c.specId);
           if (c.specStep && wList.length) wIdx = wIdx < 0 ? 0 : (wIdx + c.specStep + wList.length) % wList.length;
           if (wIdx < 0) wIdx = 0;
@@ -1058,6 +1190,10 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
         c.specStep = 0;
         try {
           R.render(V, dt, mine?.alive ? mine : watch);
+          if (spectator && now - hudAt > 130) {
+            hudAt = now;
+            setSpec(watch ? { name: watch.name ?? watch.sp.name, sp: watch.sp.name, hp: watch.hp, max: watch.maxHp, i: wIdx + 1, n: wList.length, mate: false } : null);
+          }
         } catch (err) {
           console.error("Arena Brawl: a frame failed to draw", err);
         }
@@ -1112,6 +1248,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
                 }
               : {}),
             storm: V.storm.on,
+            ...(raid ? (() => { const b = V.fighters.find((f) => f.boss && f.team !== 0); return b ? { boss: { name: b.sp.name, hp: b.alive ? b.hp : 0, max: b.maxHp } } : {}; })() : {}),
           });
         }
         if (V.phase === "over") {
@@ -1124,13 +1261,13 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
               rowsShown.current = true;
               setRows(list.map((f, i) => ({ id: f.id, member: f.member ?? 0, name: f.name ?? "?", species: f.sp.name, place: coop ? i + 1 : teamBattle ? (f.team === wTeam ? 1 : 2) : f.place ?? i + 1, kos: quick ? (V.sq ?? squadView(V))?.[1 - f.team]?.filter((x) => !x.alive).length ?? 0 : f.kos, you: f.member === meId, team: f.team })));
               setWinTeam(teamBattle ? { win: wTeam, mine: mine?.team ?? -1 } : null);
-              setTeam({ wave: V.wave, score: V.score });
+              setTeam({ wave: V.wave, score: V.score, win: !!V.winner });
               if (quick ? mine?.team === qw : teamBattle ? wTeam >= 0 && mine?.team === wTeam : !coop && V.winnerId && mine?.id === V.winnerId) sfx.win();
               else sfx.lose();
               // a ranked match: say who won; the server moves the rating when both sides agree (the other side's report can come a moment later)
-              if (quick && cb.current.onResult && !reported.current) {
+              if ((quick || teamBattle) && cb.current.onResult && !reported.current) {
                 reported.current = true;
-                const won = mine?.team === qw;
+                const won = quick ? mine?.team === qw : wTeam >= 0 && mine?.team === wTeam;
                 const send = (left: number) => void cb.current.onResult!(won).then((r) => {
                   if (r?.applied) setRatingNote({ delta: r.delta, rating: r.rating });
                   else if (left > 0) setTimeout(() => send(left - 1), 3000);
@@ -1289,11 +1426,19 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
             </div>
             {hud.pill ? <div className={`ab-pill ${hud.pill}`}>{hud.pill === "prep" ? t("আক্রমণ তৈরি হচ্ছে", "Preparing attack") : hud.pill === "ult" ? t("ক্রোধ পূর্ণ! আলটিমেট ছাড়ুন (Q)", "Fury is full! Unleash your ultimate") : hud.pill === "finish" ? t("শেষ আঘাত!", "Finishing blow!") : t("রিচার্জ হচ্ছে", "Recharging")}</div> : null}
             <div className="ab-top">
-              {quick ? <>{t("কুইক ব্যাটল", "Quick 3v3")}</> : teamBattle ? <>{t("টিম ৩ বনাম ৩", "Team 3v3")}</> : coop ? <>{t("ওয়েভ", "Wave")} {hud.wave}</> : <>{t("রাউন্ড", "Round")} {init.curRound}/{init.rounds}</>}
+              {quick ? <>{t("কুইক ব্যাটল", "Quick 3v3")}</> : teamBattle ? <>{t("টিম ৩ বনাম ৩", "Team 3v3")}</> : coop ? (raid ? <>{t("বস রেইড · ধাপ", "Boss Raid · Phase")} {hud.wave}/3</> : <>{t("ওয়েভ", "Wave")} {hud.wave}</>) : <>{t("রাউন্ড", "Round")} {init.curRound}/{init.rounds}</>}
               {quick ? <span>{t("আপনার", "You")} {hud.alive}/3 · {t("প্রতিপক্ষ", "Foe")} {hud.foes}/3</span> : teamBattle ? <span>{t("আপনার দল", "Your team")} {hud.alive}/{hud.total} · {t("শত্রু", "Foes")} {hud.foes}</span> : coop ? <span>{t("শত্রু", "Foes")} {hud.foes}</span> : <span>{t("বেঁচে আছে", "Alive")} {hud.alive}/{hud.total}</span>}
               {coop ? <span className="sc">★ {hud.score}</span> : null}
               {hud.storm ? <span>🌀</span> : null}
             </div>
+            {hud.boss ? (
+              <div style={{ position: "absolute", left: "50%", top: 44, transform: "translateX(-50%)", width: "min(420px,70%)", zIndex: 8, pointerEvents: "none", textAlign: "center", color: "#fff", fontSize: 12 }}>
+                <div style={{ textShadow: "0 1px 3px #000" }}>{hud.boss.name}</div>
+                <div style={{ height: 10, borderRadius: 6, background: "rgba(0,0,0,.55)", border: "1px solid rgba(255,255,255,.35)", overflow: "hidden" }}>
+                  <div style={{ width: `${Math.max(0, Math.min(100, (hud.boss.hp / hud.boss.max) * 100))}%`, height: "100%", background: hud.wave >= 3 ? "#ff8a3d" : hud.wave === 2 ? "#ffd23d" : "#8aff6a", transition: "width .2s" }} />
+                </div>
+              </div>
+            ) : null}
             {hud.squad ? (
               <div className="ab-squad">
                 <div className="ab-foes">
@@ -1394,7 +1539,17 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
           <div className="ab-ov"><div><h2>{t("হোস্টের সংযোগ কেটে গেছে", "Lost the host")}</h2><button type="button" className="ab-btn" onClick={onLeave}>{t("ফিরে যান", "Back")}</button></div></div>
         ) : null}
 
-        {spec && !rows && hud?.phase !== "perks" ? (
+        {replay && rpUi ? (
+          <div className="am-spec" style={{ top: "auto", bottom: 10 }}>
+            <button type="button" className="ab-ic" onClick={() => { rpc.current.paused = !rpc.current.paused; }} aria-label="Pause">{rpUi.paused ? "▶" : "⏸"}</button>
+            <button type="button" className="ab-ic" onClick={() => { const sp = rpc.current.speed; rpc.current.speed = sp >= 4 ? 0.5 : sp * 2; }} aria-label="Speed">×{rpUi.speed}</button>
+            <button type="button" className="ab-ic" onClick={() => { rpc.current.restart = true; rpc.current.paused = false; }} aria-label="Restart">⟲</button>
+            <div className="am-spec-who"><small>{t("রিপ্লে", "Replay")} · {Math.floor(rpUi.t / 1000)}s / {Math.floor(rpUi.dur / 1000)}s</small><span className="am-spec-bar"><u style={{ width: `${Math.min(100, (rpUi.t / Math.max(1, rpUi.dur)) * 100)}%`, background: "#6cf" }} /></span></div>
+            <button type="button" className="ab-btn am-spec-leave" onClick={onLeave}>{t("বন্ধ", "Close")}</button>
+          </div>
+        ) : null}
+
+        {spec && !rows && !replay && hud?.phase !== "perks" ? (
           <div className="am-spec">
             <button type="button" className="ab-ic" onClick={() => { ctl.current.specStep = -1; }} aria-label="Previous">◀</button>
             <div className="am-spec-who">
@@ -1450,8 +1605,8 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
             <div>
               {coop ? (
                 <>
-                  <h2 style={{ color: "#ffb4a8" }}>{t("টিম হেরে গেছে", "The team has fallen")}</h2>
-                  <p>{t("পৌঁছেছেন", "Reached")} {t("ওয়েভ", "wave")} <b>{team.wave}</b> · ★ <b>{team.score}</b></p>
+                  {raid && team.win ? <h2 style={{ color: "#ffd54a" }}>{t("বস পরাজিত!", "Boss defeated!")}</h2> : <h2 style={{ color: "#ffb4a8" }}>{t("টিম হেরে গেছে", "The team has fallen")}</h2>}
+                  {raid ? <p>★ <b>{team.score}</b></p> : <p>{t("পৌঁছেছেন", "Reached")} {t("ওয়েভ", "wave")} <b>{team.wave}</b> · ★ <b>{team.score}</b></p>}
                 </>
               ) : teamBattle ? (
                 <h2 style={{ color: winTeam && winTeam.win === winTeam.mine ? "#ffd54a" : "#ffb4a8" }}>
@@ -1463,7 +1618,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
                   {rows[0]?.you ? t("আপনি জিতেছেন!", "You won!") : `${rows[0]?.name ?? "?"} ${t("জিতেছে", "wins")}`}
                 </h2>
               )}
-              {ratingNote ? <p style={{ color: ratingNote.delta >= 0 ? "#7fe08a" : "#ff9a9a" }}>{t("র‍্যাটিং", "Rating")} {ratingNote.delta >= 0 ? "+" : ""}{ratingNote.delta} → <b>{ratingNote.rating}</b></p> : null}
+              {ratingNote && (ratingNote.delta !== 0 || ratingNote.rating !== 0) ? <p style={{ color: ratingNote.delta >= 0 ? "#7fe08a" : "#ff9a9a" }}>{t("র‍্যাটিং", "Rating")} {ratingNote.delta >= 0 ? "+" : ""}{ratingNote.delta} → <b>{ratingNote.rating}</b></p> : null}
               <div className="am-rank">
                 {rows.map((r) => (
                   <div key={r.id} className={`am-rank-row ${r.you ? "you" : ""}`}>
@@ -1476,7 +1631,7 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
               {!coop && init.rounds > 1 ? <Standings live={live} done={live.reportedRound >= init.round} final={finalRound} /> : null}
               <div className="ab-row">
                 {finalRound ? (
-                  isHost ? <button type="button" className="ab-btn" onClick={onRematch}>{t("আবার খেলুন", "Rematch")}</button> : <small>{t("হোস্ট আবার শুরু করলে ঘরে ফিরবেন", "You go back to the room when the host starts a rematch")}</small>
+                  spectator ? <button type="button" className="ab-btn" onClick={onLeave}>{t("ফিরে যান", "Back")}</button> : onReplay ? <button type="button" className="ab-btn ghost" onClick={onReplay}>{t("রিপ্লে দেখুন", "Watch replay")}</button> : isHost ? <button type="button" className="ab-btn" onClick={onRematch}>{t("আবার খেলুন", "Rematch")}</button> : <small>{t("হোস্ট আবার শুরু করলে ঘরে ফিরবেন", "You go back to the room when the host starts a rematch")}</small>
                 ) : (
                   <small>{t("পরের রাউন্ড শুরু হচ্ছে…", "Next round starting…")}</small>
                 )}
@@ -1495,3 +1650,43 @@ export function MpGame({ init, live, onLeave, onRematch, onReport, onNext, onRes
 
 void noInput;
 void coarse;
+
+
+/** Matches that are being played right now; tap one to watch it live. */
+function WatchPanel({ t, onError, onOpen }: { t: (bn: string, en: string) => string; onError: (m: string) => void; onOpen: (v: ArenaRoomView) => void }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<ArenaWatchItem[] | null>(null);
+  const load = useCallback(() => {
+    void arenaWatchList().then(setItems).catch(() => setItems([]));
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    load();
+    const iv = setInterval(load, 6000);
+    return () => clearInterval(iv);
+  }, [open, load]);
+  return (
+    <div className="am-create">
+      <b>{t("চলমান ম্যাচ দেখুন", "Watch live matches")}</b>
+      {!open ? (
+        <div className="ab-row"><button type="button" className="ab-btn ghost" onClick={() => setOpen(true)}>{t("তালিকা দেখুন", "Show matches")}</button></div>
+      ) : (
+        <>
+          {items === null ? <small>…</small> : items.length === 0 ? <small>{t("এখন কোনো ম্যাচ চলছে না।", "No matches are running right now.")}</small> : null}
+          {(items ?? []).map((m) => (
+            <div key={m.id} className="am-seat" style={{ justifyContent: "space-between" }}>
+              <span>{m.names.join(" vs ") || m.host} <small>· {m.mode} · 👁 {m.watching}</small></span>
+              <button
+                type="button"
+                className="ab-btn"
+                onClick={() => void arenaWatchGet({ data: { id: m.id } }).then((v) => (v ? onOpen(v) : (onError(t("ম্যাচটি শেষ হয়ে গেছে", "That match is over")), load()))).catch((e) => onError(e instanceof Error ? e.message : String(e)))}
+              >
+                {t("দেখুন", "Watch")}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

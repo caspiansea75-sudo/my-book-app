@@ -135,7 +135,7 @@ export const arenaLobby = createServerFn({ method: "GET" }).handler(async (): Pr
 });
 
 export const arenaCreate = createServerFn({ method: "POST" })
-  .validator(z.object({ max: z.number().int().min(2).max(6), mode: z.enum(["royale", "coop", "team", "quick"]).default("royale"), pick: pickSchema }))
+  .validator(z.object({ max: z.number().int().min(2).max(6), mode: z.enum(["royale", "coop", "team", "quick"]).default("royale"), raid: z.boolean().default(false), pick: pickSchema }))
   .handler(async ({ data }): Promise<ArenaRoomView> => {
     const me = await requireMember();
     const sql = await getSql();
@@ -143,7 +143,7 @@ export const arenaCreate = createServerFn({ method: "POST" })
     await sql`delete from arena_room_players where member_id = ${me.id}`;
     await sql`delete from arena_rooms r where host_id = ${me.id}`;
     const made = await sql<RoomRow>`
-      insert into arena_rooms (host_id, max_players, mode, rounds) values (${me.id}, ${data.max}, ${data.mode}, ${data.mode === "royale" ? 3 : 1})
+      insert into arena_rooms (host_id, max_players, mode, rounds) values (${me.id}, ${data.max}, ${data.mode}, ${data.mode === "royale" ? 3 : data.mode === "coop" && data.raid ? 2 : 1})
       returning id, host_id, max_players, status, round, mode, rounds, cur_round, reported_round
     `;
     const room = made[0]!;
@@ -184,6 +184,75 @@ export const arenaRoomGet = createServerFn({ method: "GET" })
     if (!rows[0]) return null;
     const v = await viewOf(rows[0], me.id);
     return v.seats.some((s) => s.memberId === me.id) ? v : null;
+  });
+
+/**
+ * Watching a match: any signed-in member can open a running room as a spectator. A spectator joins the room's peer-to-peer
+ * connection like a guest, but has no seat and sends no controls, and just receives the host's picture of the fight.
+ * The watchers are kept in their own table (created here on first use), so the seats and the room rows are untouched.
+ */
+const WATCH_MAX = 6;
+const WATCH_TTL_S = 20;
+let watchReady: Promise<void> | null = null;
+async function ensureWatch(): Promise<void> {
+  watchReady ??= (async () => {
+    const sql = await getSql();
+    await sql`create table if not exists arena_watchers (room_id integer not null, member_id integer not null, seen_at timestamptz not null default now(), primary key (room_id, member_id))`;
+  })().catch((e) => {
+    watchReady = null;
+    throw e;
+  });
+  return watchReady;
+}
+
+export type ArenaWatchItem = { id: number; host: string; mode: ArenaMode; names: string[]; watching: number };
+
+export const arenaWatchList = createServerFn({ method: "GET" }).handler(async (): Promise<ArenaWatchItem[]> => {
+  await requireMember();
+  await ensureWatch();
+  const sql = await getSql();
+  await sweep();
+  await sql`delete from arena_watchers where seen_at < now() - make_interval(secs => ${WATCH_TTL_S})`;
+  const rows = await sql<{ id: number; host: string; mode: ArenaMode; names: string[] | string | null; watching: number }>`
+    select r.id, h.display_name as host, r.mode,
+      (select array_agg(m.display_name order by p.joined_at) from arena_room_players p join members m on m.id = p.member_id where p.room_id = r.id) as names,
+      (select count(*)::int from arena_watchers w where w.room_id = r.id) as watching
+    from arena_rooms r join members h on h.id = r.host_id where r.status = 'playing' order by r.updated_at desc limit 20`;
+  const listOf = (v: string[] | string | null): string[] => (Array.isArray(v) ? v : typeof v === "string" ? v.replace(/^\{|\}$/g, "").split(",").map((x) => x.replace(/^"|"$/g, "")).filter(Boolean) : []);
+  return rows.map((r) => ({ id: r.id, host: r.host, mode: r.mode, names: listOf(r.names), watching: r.watching }));
+});
+
+/** Opens a running room as a spectator, or keeps the watching going (it is also the "I am still here" ping). Null when the match is over. */
+export const arenaWatchGet = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int(), join: z.boolean().default(false) }))
+  .handler(async ({ data }): Promise<ArenaRoomView | null> => {
+    const me = await requireMember();
+    await ensureWatch();
+    const sql = await getSql();
+    await sweep();
+    const rows = await sql<RoomRow>`select id, host_id, max_players, status, round, mode, rounds, cur_round, reported_round from arena_rooms where id = ${data.id}`;
+    if (!rows[0] || rows[0].status !== "playing") {
+      await sql`delete from arena_watchers where room_id = ${data.id} and member_id = ${me.id}`;
+      return null;
+    }
+    const v = await viewOf(rows[0], me.id);
+    // a seated member does not need to spectate their own match
+    if (v.seats.some((s) => s.memberId === me.id)) return null;
+    await sql`delete from arena_watchers where seen_at < now() - make_interval(secs => ${WATCH_TTL_S})`;
+    const have = (await sql<{ c: number }>`select count(*)::int as c from arena_watchers where room_id = ${data.id} and member_id <> ${me.id}`)[0]?.c ?? 0;
+    if (have >= WATCH_MAX) throw new Error("এই ম্যাচে দর্শকের জায়গা ভরে গেছে / This match has enough spectators already");
+    await sql`insert into arena_watchers (room_id, member_id) values (${data.id}, ${me.id}) on conflict (room_id, member_id) do update set seen_at = now()`;
+    return v;
+  });
+
+export const arenaWatchLeave = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.number().int() }))
+  .handler(async ({ data }) => {
+    const me = await requireMember();
+    await ensureWatch();
+    const sql = await getSql();
+    await sql`delete from arena_watchers where room_id = ${data.id} and member_id = ${me.id}`;
+    return { ok: true };
   });
 
 export const arenaPickSet = createServerFn({ method: "POST" })
